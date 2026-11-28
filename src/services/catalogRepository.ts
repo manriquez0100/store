@@ -1,5 +1,6 @@
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
+import { matchesBook } from './catalogSearch';
 
 // Firebase is the normal catalog source.  Mocks remain available only while
 // configuring a project, or when VITE_CATALOG_SOURCE=mock is explicitly set.
@@ -83,127 +84,73 @@ function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
   };
 }
 
-/**
- * Fetches the book catalog from Firestore via the REST API.
- * Reads from the project and collection configured in environment variables:
- *   - VITE_FIREBASE_PROJECT_ID (required)
- *   - VITE_FIRESTORE_COLLECTION (defaults to 'books')
- *
- * The webPlatform is already configured to use the same Firebase project
- * as the scraper: project "store-ea555", collection "books".
- */
-async function fetchFirebaseCatalog(): Promise<Book[]> {
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const collection = import.meta.env.VITE_FIRESTORE_COLLECTION ?? 'books';
+export type CatalogPage = {
+  books: Book[]; total: number; catalogTotal: number;
+  page: number; pageSize: number; categories: string[];
+};
 
-  if (!projectId) {
-    throw new Error(
-      'Falta VITE_FIREBASE_PROJECT_ID en el archivo .env. ' +
-        'Asegúrate de que el webPlatform esté conectado a la misma Firebase project que el scraper (store-ea555).',
-    );
-  }
+const apiUrl = (import.meta.env.VITE_CATALOG_API_URL ?? 'http://127.0.0.1:8000').replace(/\/$/, '');
+const pageCache = new Map<string, { at: number; value: CatalogPage }>();
+const bookCache = new Map<string, Book>();
+const inFlight = new Map<string, Promise<CatalogPage>>();
+const CACHE_MS = 5 * 60 * 1000;
 
-  const endpoint = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${collection}`;
-  const books = new Map<string, Book>();
-  const seenTokens = new Set<string>();
-  let pageToken = '';
-  do {
-    const params = new URLSearchParams({ pageSize: '300' });
-    if (pageToken) params.set('pageToken', pageToken);
-    const response = await fetch(`${endpoint}?${params}`, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) {
-      throw new Error(`No fue posible consultar el catálogo de Firebase (${response.status}).`);
-    }
-    const data = (await response.json()) as {
-      documents?: Array<{ name: string; fields: FirestoreValue }>;
-      nextPageToken?: string;
-    };
-    for (const doc of data.documents ?? []) {
-      const book = mapFirestoreBook(doc);
-      books.set(book.id, book);
-    }
-    pageToken = data.nextPageToken ?? '';
-    if (pageToken && seenTokens.has(pageToken)) throw new Error('Firebase repitió una página del catálogo.');
-    seenTokens.add(pageToken);
-  } while (pageToken);
-  return [...books.values()];
+function mapBook(document: Record<string, unknown>): Book {
+  const field = (value: unknown): FirestoreField => {
+    if (Array.isArray(value)) return { arrayValue: { values: value.map(field) } };
+    if (typeof value === 'boolean') return { booleanValue: value };
+    if (typeof value === 'number') return { doubleValue: value };
+    return { stringValue: typeof value === 'string' ? value : '' };
+  };
+  return mapFirestoreBook({ name: String(document.id), fields: Object.fromEntries(Object.entries(document).map(([key, value]) => [key, field(value)])) });
 }
 
-/**
- * Verifica la conexión con Firebase Firestore.
- * Útil para debugging y asegurar que el webPlatform está conectado
- * a la misma base de datos que el scraper.
- */
-export async function testFirestoreConnection(): Promise<{
-  success: boolean;
-  projectId: string;
-  collection: string;
-  error?: string;
-}> {
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const collection = import.meta.env.VITE_FIRESTORE_COLLECTION ?? 'books';
-
-  if (!projectId) {
-    return { success: false, projectId: '', collection, error: 'VITE_FIREBASE_PROJECT_ID no configurado' };
+async function request(path: string): Promise<unknown> {
+  // The backend returns only the selected page from its shared durable mirror.
+  // No browser calls Firestore or polls an aggregation count.
+  const response = await fetch(`${apiUrl}/catalog/${path}`, { signal: AbortSignal.timeout(20000) });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(typeof body.detail === 'string' ? body.detail : `No se pudo consultar el catálogo (${response.status}).`);
   }
-
-  try {
-    const endpoint = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${collection}?limit=1`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-    const response = await fetch(endpoint, { method: 'GET', signal: controller.signal });
-
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      return { success: true, projectId, collection };
-    }
-
-    const text = await response.text();
-    return { success: false, projectId, collection, error: `HTTP ${response.status}: ${text}` };
-  } catch (err: unknown) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      return {
-        success: false,
-        projectId,
-        collection,
-        error: 'Request timed out after 10000ms',
-      };
-    }
-    return {
-      success: false,
-      projectId,
-      collection,
-      error: err instanceof Error ? err.message : 'Error desconocido',
-    };
-  }
+  return response.json();
 }
 
-export async function getCatalog(): Promise<Book[]> {
-  if (source === 'mock') return mockBooks;
-  // Fallback to mock while the Firebase project is being configured,
-  // while production reads the shared Firestore collection.
-  return fetchFirebaseCatalog();
+export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false): Promise<CatalogPage> {
+  const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection) });
+  const key = params.toString();
+  const cached = pageCache.get(key);
+  if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+  const loading = (async () => {
+    let result: CatalogPage;
+    if (source === 'mock') {
+      const filtered = mockBooks.filter(book => matchesBook(book, query));
+      const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / 20)));
+      result = { books: filtered.slice((current - 1) * 20, current * 20), total: filtered.length,
+        catalogTotal: mockBooks.length, page: current, pageSize: 20,
+        categories: [...new Set(mockBooks.map(book => book.category))] };
+    } else {
+      const payload = await request(`books?${params}`) as Omit<CatalogPage, 'books'> & { books: Record<string, unknown>[] };
+      result = { ...payload, books: payload.books.map(mapBook) };
+    }
+    for (const book of result.books) bookCache.set(book.id, book);
+    pageCache.delete(key);
+    pageCache.set(key, { at: Date.now(), value: result });
+    while (pageCache.size > 50) pageCache.delete(pageCache.keys().next().value!);
+    return result;
+  })();
+  inFlight.set(key, loading);
+  try { return await loading; } finally { inFlight.delete(key); }
 }
 
-/** Cuenta todos los documentos sin depender del filtro ni de la página visible. */
-export async function getCatalogCount(): Promise<number> {
-  if (source === 'mock') return mockBooks.length;
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const collection = import.meta.env.VITE_FIRESTORE_COLLECTION ?? 'books';
-  if (!projectId) throw new Error('Falta configurar Firebase.');
-  const response = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runAggregationQuery`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-    body: JSON.stringify({ structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: collection }] }, aggregations: [{ alias: 'total', count: {} }] } }),
-  });
-  if (!response.ok) throw new Error(`No se pudo contar el catálogo (${response.status}).`);
-  const rows = await response.json();
-  const raw = rows.find((row: { result?: { aggregateFields?: { total?: { integerValue?: string } } } }) => row.result?.aggregateFields?.total)?.result?.aggregateFields?.total?.integerValue;
-  const count = Number(raw);
-  if (raw === undefined || !Number.isSafeInteger(count) || count < 0) throw new Error('Firebase no devolvió un total válido.');
-  return count;
+export async function getCatalogBook(id: string): Promise<Book> {
+  const cached = bookCache.get(id);
+  if (cached) return cached;
+  const book = source === 'mock' ? mockBooks.find(item => item.id === id)
+    : mapBook(await request(`books/${encodeURIComponent(id)}`) as Record<string, unknown>);
+  if (!book) throw new Error('No encontramos ese libro.');
+  bookCache.set(book.id, book);
+  return book;
 }

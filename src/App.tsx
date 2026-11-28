@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { getCatalog, getCatalogCount } from './services/catalogRepository';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getCatalogPage, getCatalogBook } from './services/catalogRepository';
 import { CatalogReach } from './CatalogReach';
-import { matchesBook, normalizeSearch } from './services/catalogSearch';
 import type { Book } from './types';
 
 const WHATSAPP_NUMBER = '524771376775';
@@ -9,13 +8,8 @@ const BOOKS_PER_PAGE = 20;
 const PAGE_BUTTONS = 10;
 const paypalPaymentUrl = import.meta.env.VITE_PAYPAL_PAYMENT_URL ?? 'https://www.paypal.com/';
 
-function shuffleBooks(books: Book[]) {
-  const shuffled = [...books];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
-  }
-  return shuffled;
+function selectedBookId() {
+  return location.hash.startsWith('#/libro/') ? location.hash.slice('#/libro/'.length) || null : null;
 }
 
 function money(amount: number) {
@@ -85,71 +79,76 @@ function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(() => location.hash.replace('#/libro/', '') || null);
+  const [selectedId, setSelectedId] = useState<string | null>(selectedBookId);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [detailBook, setDetailBook] = useState<Book | null>(null);
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const lastRefresh = useRef(0);
 
-  async function refreshCatalog() {
+  function refreshCatalog() {
     setRefreshing(true);
-    try {
-      const updatedBooks = await getCatalog();
-      setBooks(updatedBooks);
-      setCatalogTotal(await getCatalogCount().catch(() => updatedBooks.length));
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el catálogo.');
-    } finally {
-      setRefreshing(false);
-    }
+    setRefreshVersion(version => version + 1);
   }
 
   useEffect(() => {
-    getCatalog().then(items => { setBooks(items); setCatalogTotal(current => current ?? items.length); }).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
-    const updateCount = () => { getCatalogCount().then(setCatalogTotal).catch(() => {}); };
-    updateCount();
-    const countTimer = window.setInterval(updateCount, 60000);
-    addEventListener('focus', updateCount);
-    const onHashChange = () => setSelectedId(location.hash.replace('#/libro/', '') || null);
+    const onHashChange = () => setSelectedId(selectedBookId());
     addEventListener('hashchange', onHashChange);
-    return () => { removeEventListener('hashchange', onHashChange); removeEventListener('focus', updateCount); clearInterval(countTimer); };
+    return () => removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const selectedBook = books.find((book) => book.id === selectedId);
-  const homeSelection = useMemo(() => shuffleBooks(books), [books, selectionVersion]);
-  const visibleBooks = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('es-MX');
-    if (!normalized) return homeSelection;
-    const titleQuery = normalizeSearch(query);
-    return books.filter((book) => matchesBook(book, query)).sort((a, b) => {
-      const titleScore = (title: string) => {
-        const value = normalizeSearch(title);
-        if (value === titleQuery) return 2;
-        return value.includes(titleQuery) ? 1 : 0;
-      };
-      return titleScore(b.title) - titleScore(a.title);
-    });
-  }, [books, homeSelection, query]);
-  const totalPages = Math.ceil(visibleBooks.length / BOOKS_PER_PAGE);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setAppliedQuery(query); setPage(1); }, 350);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    if (selectedId) return;
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    const force = refreshVersion !== lastRefresh.current;
+    lastRefresh.current = refreshVersion;
+    getCatalogPage(page, appliedQuery, selectionVersion, force).then(result => {
+      if (cancelled) return;
+      setBooks(result.books); setTotal(result.total); setCatalogTotal(result.catalogTotal);
+      setCategories(result.categories);
+      if (result.page !== page) setPage(result.page);
+    }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
+      .finally(() => { if (!cancelled) { setLoading(false); setRefreshing(false); } });
+    return () => { cancelled = true; };
+  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) { setDetailBook(null); return; }
+    let cancelled = false;
+    setLoading(true); setError('');
+    getCatalogBook(selectedId).then(book => { if (!cancelled) setDetailBook(book); })
+      .catch((cause: Error) => { if (!cancelled) setError(cause.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [selectedId]);
+
+  const selectedBook = books.find((book) => book.id === selectedId) ?? (detailBook?.id === selectedId ? detailBook : null);
+  const totalPages = Math.ceil(total / BOOKS_PER_PAGE);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
-  const pageBooks = useMemo(() => {
-    const firstBook = (currentPage - 1) * BOOKS_PER_PAGE;
-    return visibleBooks.slice(firstBook, firstBook + BOOKS_PER_PAGE);
-  }, [currentPage, visibleBooks]);
+  const pageBooks = books;
   const themes = useMemo(() => {
-    const categories = Array.from(new Set(books.map((book) => book.category.trim()).filter(Boolean)))
-      .sort((first, second) => first.localeCompare(second, 'es-MX'));
     return [
       { label: 'Todos los libros', search: '' },
       ...categories.map((category) => ({ label: category, search: category })),
     ];
-  }, [books]);
+  }, [categories]);
   const normalizedQuery = query.trim().toLocaleLowerCase('es-MX');
-  const featuredBook = visibleBooks[0] ?? books[0];
+  const featuredBook = books[0];
   const openBook = (id: string) => { location.hash = `/libro/${id}`; scrollTo({ top: 0, behavior: 'smooth' }); };
-  const goHome = () => { location.hash = ''; setQuery(''); setPage(1); };
+  const goHome = () => { location.hash = ''; setQuery(''); setAppliedQuery(''); setPage(1); };
 
   if (selectedId && selectedBook) return <BookDetail book={selectedBook} onBack={goHome} />;
 
@@ -159,7 +158,7 @@ function App() {
       <nav><a href="#catalogo">Catálogo</a><a className="header-cta" href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noreferrer">Te ayudamos a buscar</a></nav>
     </header>
     <section className="hero">
-      <div className="hero-copy"><p className="eyebrow">Librería independiente · México</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p>Buscamos el libro que no has encontrado y lo llevamos a la puerta de tu casa.</p><CatalogReach total={catalogTotal} /><a className="primary-link" href="#catalogo">Explorar el catálogo <span>↓</span></a></div>
+      <div className="hero-copy"><p className="eyebrow">Librería independiente · México</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p>Buscamos el libro que no has encontrado y lo llevamos a la puerta de tu casa.</p><CatalogReach total={catalogTotal === null ? null : catalogTotal * 100} /><a className="primary-link" href="#catalogo">Explorar el catálogo <span>↓</span></a></div>
       {featuredBook && <button className="hero-book" onClick={() => openBook(featuredBook.id)}><Cover book={featuredBook} large /><span>Descubre la selección de hoy <b>→</b></span></button>}
     </section>
     <section className="catalog" id="catalogo">
@@ -169,13 +168,13 @@ function App() {
           <div className="theme-list">
             {themes.map((theme) => {
               const active = normalizedQuery === theme.search.toLocaleLowerCase('es-MX');
-              return <button className={`theme-button ${active ? 'is-active' : ''}`} key={theme.search || 'all'} onClick={() => { setQuery(theme.search); setPage(1); }}>{theme.label}<span>→</span></button>;
+              return <button className={`theme-button ${active ? 'is-active' : ''}`} key={theme.search || 'all'} onClick={() => { setQuery(theme.search); setAppliedQuery(theme.search); setPage(1); }}>{theme.label}<span>→</span></button>;
             })}
           </div>
         </aside>
         <div className="catalog-content">
-          <div className="catalog-top"><div><p className="eyebrow">La estantería</p><h2>{query ? 'Resultados para tu búsqueda' : 'Encuentra tu próximo libro'}</h2></div><label className="search" htmlFor="book-search"><span>⌕</span><input id="book-search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Título, autor o tema" /></label></div>
-          <div className="catalog-meta"><span>{visibleBooks.length} {visibleBooks.length === 1 ? 'título' : 'títulos'} disponibles</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México</span></div>
+          <div className="catalog-top"><div><p className="eyebrow">La estantería</p><h2>{query ? 'Resultados para tu búsqueda' : 'Encuentra tu próximo libro'}</h2></div><label className="search" htmlFor="book-search"><span>⌕</span><input id="book-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Título, autor o tema" /></label></div>
+          <div className="catalog-meta"><span>{total} {total === 1 ? 'título' : 'títulos'} disponibles · {BOOKS_PER_PAGE} por página</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México</span></div>
           {loading && <p className="status">Ordenando los libros para ti…</p>}
           <button className="refresh-selection" disabled={loading || refreshing} onClick={refreshCatalog}>
             {refreshing ? 'Actualizando catálogo…' : 'Actualizar catálogo'}
@@ -184,7 +183,7 @@ function App() {
           {!loading && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} />}
           {!loading && !error && <div className="book-grid">{pageBooks.map((book) => <article className="book-card" key={book.id}><BookGallery book={book} onOpen={() => openBook(book.id)} /><div className="book-card-info">{book.badge && <span className="tag">{book.badge}</span>}<p>{book.author}</p><h3>{book.title}</h3><div><strong>{money(book.price)}</strong><button onClick={() => openBook(book.id)} aria-label={`Ver ${book.title}`}>Ver libro <span>→</span></button></div></div></article>)}</div>}
           {!loading && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} />}
-          {!loading && !error && visibleBooks.length === 0 && <p className="status">No encontramos ese título. Prueba con el autor o una palabra distinta.</p>}
+          {!loading && !error && total === 0 && <p className="status">No encontramos ese título. Prueba con el autor o una palabra distinta.</p>}
         </div>
       </div>
     </section>
