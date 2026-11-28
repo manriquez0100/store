@@ -30,12 +30,41 @@ FIREBASE_SERVICE_ACCOUNT_KEY_PATH=firebase-credentials.json
 
 Descargue la cuenta de servicio desde Firebase Console y guárdela como `firebase-credentials.json` en la carpeta raíz de `Scrapper`; nunca la agregue a Git.
 
-La plataforma web consume la misma colección Firestore mediante su API REST. Configure:
+La tienda estática (incluido Render) consulta directamente Firestore. No requiere
+un backend publicado ni usa `localhost:8000`. Configure antes de compilar:
 
 ```env
 VITE_CATALOG_SOURCE=firebase
 VITE_FIREBASE_PROJECT_ID=tu-proyecto-firebase
 VITE_FIRESTORE_COLLECTION=books
+VITE_FIREBASE_PUBLIC_INDEX_COLLECTION=catalog_public_index
 ```
 
-La colección se llena con documentos que incluyen `id`, `title`, `author`, `price`, `imageUrl`, `description`, `editorial`, `pages`, `delivery`, `source` y `searchTerms`. Para que el navegador pueda leer el catálogo público, cree reglas de Firestore de sólo lectura pública para `books`; mantenga las escrituras bloqueadas al cliente, porque únicamente el backend usa la cuenta de servicio para escribir. Para una base privada, sustituya `fetchFirebaseCatalog` por el SDK de Firebase y reglas de autenticación; nunca exponga credenciales de administración en React.
+La paginación pide únicamente las 20 fichas elegidas con una consulta `IN` sobre
+sus identificadores, sin offsets ni descargar las otras páginas. La búsqueda
+global y los saltos de página usan un índice compacto en `catalog_public_index`.
+La primera visita lee su manifiesto y bloques (actualmente 17 documentos); las
+siguientes reutilizan la copia del navegador durante cinco minutos. Al revisar
+el manifiesto se descargan solo los bloques que cambiaron.
+
+Permite lectura pública de `books` y `catalog_public_index` en las reglas de
+Firestore; conserva las escrituras bloqueadas al navegador. Las credenciales de
+administración pertenecen exclusivamente al entorno Python de los scrapers.
+
+El escritor local publica los cambios del índice agrupados cada cinco minutos.
+No necesita estar accesible desde Internet: Render solo lee Firebase. Para crear
+el índice por primera vez, desde `Scrapper`, ejecuta:
+
+```powershell
+.\.venv\Scripts\python.exe -m public_catalog_index
+```
+
+El índice contiene identificadores y datos bibliográficos de búsqueda. Los
+precios y fotos se leen de las fichas vigentes de la página actual. Para actualizar
+cambios hechos manualmente sin `updatedAt`, ejecuta `sync_catalog.py --refresh`
+antes de volver a publicar el índice, o espera la revisión diaria del escritor.
+
+Después de cambiar las variables `VITE_*` o el código, vuelve a compilar y
+desplegar en Render. No necesitas crear un servicio Python público para la tienda.
+
+Validación local: `npm run build` y `node test_catalog_repository.mjs`.

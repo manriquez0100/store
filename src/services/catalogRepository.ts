@@ -1,6 +1,6 @@
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
-import { matchesBook } from './catalogSearch';
+import { matchesBook, normalizeSearch } from './catalogSearch';
 
 // Firebase is the normal catalog source.  Mocks remain available only while
 // configuring a project, or when VITE_CATALOG_SOURCE=mock is explicitly set.
@@ -16,6 +16,8 @@ type FirestoreField = {
   doubleValue?: number;
   booleanValue?: boolean;
   arrayValue?: { values?: FirestoreField[] };
+  mapValue?: { fields?: Record<string, FirestoreField> };
+  referenceValue?: string;
 };
 
 type FirestoreValue = Record<string, FirestoreField>;
@@ -89,31 +91,88 @@ export type CatalogPage = {
   page: number; pageSize: number; categories: string[];
 };
 
-const apiUrl = (import.meta.env.VITE_CATALOG_API_URL ?? 'http://127.0.0.1:8000').replace(/\/$/, '');
+const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+const collection = import.meta.env.VITE_FIRESTORE_COLLECTION ?? 'books';
+const indexCollection = import.meta.env.VITE_FIREBASE_PUBLIC_INDEX_COLLECTION ?? 'catalog_public_index';
+const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
 const pageCache = new Map<string, { at: number; value: CatalogPage }>();
-const bookCache = new Map<string, Book>();
+const bookCache = new Map<string, { at: number; value: Book }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
+type IndexEntry = { title: string; text: string; category: string };
+type Directory = { at: number; revision: string; total: number; categories: string[];
+  buckets: Record<string, Record<string, IndexEntry>> };
+const storageKey = `catalog-directory-v1:${projectId}:${collection}:${indexCollection}`;
+let directory: Directory | null = null;
+let indexRequest: Promise<Directory> | null = null;
+try { directory = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); } catch { /* private mode or damaged cache */ }
 
-function mapBook(document: Record<string, unknown>): Book {
-  const field = (value: unknown): FirestoreField => {
-    if (Array.isArray(value)) return { arrayValue: { values: value.map(field) } };
-    if (typeof value === 'boolean') return { booleanValue: value };
-    if (typeof value === 'number') return { doubleValue: value };
-    return { stringValue: typeof value === 'string' ? value : '' };
-  };
-  return mapFirestoreBook({ name: String(document.id), fields: Object.fromEntries(Object.entries(document).map(([key, value]) => [key, field(value)])) });
+function decode(field: FirestoreField): unknown {
+  if (field.mapValue) return Object.fromEntries(Object.entries(field.mapValue.fields ?? {}).map(([key, value]) => [key, decode(value)]));
+  if (field.arrayValue) return (field.arrayValue.values ?? []).map(decode);
+  return field.stringValue ?? field.doubleValue ?? (field.integerValue !== undefined ? Number(field.integerValue) : field.booleanValue);
 }
 
-async function request(path: string): Promise<unknown> {
-  // The backend returns only the selected page from its shared durable mirror.
-  // No browser calls Firestore or polls an aggregation count.
-  const response = await fetch(`${apiUrl}/catalog/${path}`, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === 'string' ? body.detail : `No se pudo consultar el catálogo (${response.status}).`);
-  }
+async function request(url: string, body?: unknown): Promise<unknown> {
+  if (!projectId) throw new Error('Falta configurar el proyecto de Firebase.');
+  const response = await fetch(url, { signal: AbortSignal.timeout(20000),
+    ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  if (!response.ok) throw new Error(`No se pudo cargar el catálogo de Firebase (${response.status}).`);
   return response.json();
+}
+
+async function getDirectory(refresh: boolean): Promise<Directory> {
+  if (!refresh && directory && Date.now() - directory.at < CACHE_MS) return directory;
+  if (indexRequest) return indexRequest;
+  indexRequest = (async () => {
+    const document = await request(`${base}/${indexCollection}/manifest`) as { fields: FirestoreValue };
+    const manifest = decode({ mapValue: { fields: document.fields } }) as {
+      schemaVersion: number; total: number; categories: string[]; buckets: string[]; revision: string;
+    };
+    if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.buckets)) throw new Error('El índice del catálogo no es válido.');
+    const buckets: Directory['buckets'] = {};
+    await Promise.all(manifest.buckets.map(async id => {
+      if (directory?.buckets[id]) { buckets[id] = directory.buckets[id]; return; }
+      const bucket = await request(`${base}/${indexCollection}/${encodeURIComponent(id)}`) as { fields: FirestoreValue };
+      buckets[id] = decode(bucket.fields.entries) as Record<string, IndexEntry>;
+    }));
+    const next = { at: Date.now(), revision: manifest.revision, total: manifest.total, categories: manifest.categories, buckets };
+    if (directory?.revision !== next.revision) pageCache.clear();
+    directory = next;
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* storage quota does not prevent browsing */ }
+    return next;
+  })();
+  try { return await indexRequest; } finally { indexRequest = null; }
+}
+
+async function fetchPage(page: number, query: string, selection: number, refresh: boolean): Promise<CatalogPage> {
+  const index = await getDirectory(refresh);
+  const normalized = normalizeSearch(query);
+  const terms = normalized.split(' ').filter(Boolean);
+  const pivot = selection ? ((Math.imul(selection, 2654435761) >>> 0).toString(16).padStart(8, '0').padEnd(24, '0')) : '';
+  const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
+    .filter(([, entry]) => terms.every(term => entry.text.includes(term)))
+    .sort(([idA, a], [idB, b]) => Number(b.title === normalized) - Number(a.title === normalized)
+      || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB));
+  const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
+  const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
+  let books: Book[] = [];
+  if (ids.length) {
+    // IN on document references reads only these twenty documents. No offset,
+    // preceding pages, catalog download, or Python API is involved.
+    const rows = await request(`${base}:runQuery`, { structuredQuery: {
+      from: [{ collectionId: collection }], limit: ids.length,
+      where: { fieldFilter: { field: { fieldPath: '__name__' }, op: 'IN', value: {
+        arrayValue: { values: ids.map(id => ({ referenceValue: `${base.replace('https://firestore.googleapis.com/v1/', '')}/${collection}/${id}` })) },
+      } } },
+    } }) as { document?: { name: string; fields: FirestoreValue } }[];
+    const found = new Map(rows.filter(row => row.document).map(row => {
+      const book = mapFirestoreBook(row.document!);
+      return [book.id, book] as const;
+    }));
+    books = ids.flatMap(id => found.has(id) ? [found.get(id)!] : []);
+  }
+  return { books, page: current, pageSize: 20, total: matches.length, catalogTotal: index.total, categories: index.categories };
 }
 
 export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false): Promise<CatalogPage> {
@@ -132,10 +191,9 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
         catalogTotal: mockBooks.length, page: current, pageSize: 20,
         categories: [...new Set(mockBooks.map(book => book.category))] };
     } else {
-      const payload = await request(`books?${params}`) as Omit<CatalogPage, 'books'> & { books: Record<string, unknown>[] };
-      result = { ...payload, books: payload.books.map(mapBook) };
+      result = await fetchPage(page, query, selection, refresh);
     }
-    for (const book of result.books) bookCache.set(book.id, book);
+    for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
     pageCache.delete(key);
     pageCache.set(key, { at: Date.now(), value: result });
     while (pageCache.size > 50) pageCache.delete(pageCache.keys().next().value!);
@@ -147,10 +205,10 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
 
 export async function getCatalogBook(id: string): Promise<Book> {
   const cached = bookCache.get(id);
-  if (cached) return cached;
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
   const book = source === 'mock' ? mockBooks.find(item => item.id === id)
-    : mapBook(await request(`books/${encodeURIComponent(id)}`) as Record<string, unknown>);
+    : mapFirestoreBook(await request(`${base}/${collection}/${encodeURIComponent(id)}`) as { name: string; fields: FirestoreValue });
   if (!book) throw new Error('No encontramos ese libro.');
-  bookCache.set(book.id, book);
+  bookCache.set(book.id, { at: Date.now(), value: book });
   return book;
 }
