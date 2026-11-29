@@ -14,6 +14,9 @@ const field = value => typeof value === 'string' ? { stringValue: value }
 const document = value => ({ fields: field(value).mapValue.fields });
 const ids = Array.from({ length: 45 }, (_, index) => index.toString(16).padStart(24, '0'));
 const buckets = { a: {}, b: {} };
+let clock = Date.now();
+class ClockDate extends Date { static now() { return clock; } }
+const manifest = { schemaVersion: 1, total: 45, categories: ['Libros'], buckets: ['a', 'b'], revision: 'v1' };
 ids.forEach((id, index) => { buckets[index < 23 ? 'a' : 'b'][id] = { title: `libro ${index}`, text: `libro ${index} educacion mexico`, category: 'Libros' }; });
 let calls = [];
 let stored = null;
@@ -22,20 +25,20 @@ async function fetch(url, options) {
   assert.ok(url.startsWith('https://firestore.googleapis.com/'), 'the static shop must never contact localhost');
   calls.push({ url, options });
   let value;
-  if (url.endsWith('/manifest')) value = document({ schemaVersion: 1, total: 45, categories: ['Libros'], buckets: ['a', 'b'], revision: 'v1' });
-  else if (url.endsWith('/a') || url.endsWith('/b')) value = document({ entries: buckets[url.at(-1)] });
+  if (url.endsWith('/manifest')) value = document(manifest);
+  else if (Object.hasOwn(buckets, url.split('/').at(-1))) value = document({ entries: buckets[url.split('/').at(-1)] });
   else if (url.endsWith(':runQuery')) {
     const query = JSON.parse(options.body).structuredQuery;
     assert.ok(!('offset' in query));
     const selected = query.where.fieldFilter.value.arrayValue.values.map(value => value.referenceValue.split('/').at(-1));
     assert.ok(selected.length <= 20);
-    value = selected.map(id => ({ document: { name: `books/${id}`, ...document({ title: `Libro ${ids.indexOf(id)}`, price: 200 }) } }));
+    value = selected.map(id => ({ document: { name: `books/${id}`, ...document({ title: id === 'new-book' ? 'El pájaro espino' : `Libro ${ids.indexOf(id)}`, price: 200 }) } }));
   } else value = { name: `books/${url.split('/').at(-1)}`, ...document({ title: 'Detalle', price: 200 }) };
   return { ok: true, json: async () => value };
 }
 function repository() {
   const exports = {};
-  vm.runInNewContext(compiled, { exports, URLSearchParams, AbortSignal, fetch, localStorage: storage,
+  vm.runInNewContext(compiled, { exports, Date: ClockDate, URLSearchParams, AbortSignal, fetch, localStorage: storage,
     require: name => name.includes('mockBooks') ? { mockBooks: [] } : { normalizeSearch, matchesBook: () => true } });
   return exports;
 }
@@ -61,4 +64,18 @@ const beforeRestart = calls.length;
 await repository().getCatalogPage(2);
 assert.equal(calls.length - beforeRestart, 1, 'persistent directory survives a browser reload');
 assert.equal(calls.at(-1).url.endsWith(':runQuery'), true);
+const miss = await repo.getCatalogPage(1, 'El pájaro espino');
+assert.equal(miss.total, 0);
+const beforeInsertion = calls.length;
+await repo.getCatalogPage(1, 'El pájaro espino');
+assert.equal(calls.length, beforeInsertion, 'repeated empty searches do not hammer Firebase');
+buckets.a2 = { ...buckets.a, 'new-book': { title: 'el pajaro espino', text: 'el pajaro espino colleen mccullough', category: 'Libros' } };
+manifest.buckets = ['a2', 'b'];
+manifest.total = 46;
+manifest.revision = 'v2';
+clock += 16000;
+const inserted = await repo.getCatalogPage(1, 'El pájaro espino');
+assert.equal(inserted.total, 1, 'a newly indexed book replaces a cached empty result');
+assert.equal(inserted.books[0].title, 'El pájaro espino');
+assert.equal(calls.length - beforeInsertion, 3, 'only manifest, changed bucket and requested book are read');
 console.log('Catalog REST pagination/search/cache checks passed. No backend calls or offset reads.');

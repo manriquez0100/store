@@ -99,6 +99,8 @@ const pageCache = new Map<string, { at: number; value: CatalogPage }>();
 const bookCache = new Map<string, { at: number; value: Book }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
+const SEARCH_INDEX_CACHE_MS = 30 * 1000;
+const EMPTY_RESULT_CACHE_MS = 15 * 1000;
 type IndexEntry = { title: string; text: string; category: string };
 type Directory = { at: number; revision: string; total: number; categories: string[];
   buckets: Record<string, Record<string, IndexEntry>> };
@@ -154,6 +156,11 @@ async function fetchPage(page: number, query: string, selection: number, refresh
     .filter(([, entry]) => terms.every(term => entry.text.includes(term)))
     .sort(([idA, a], [idB, b]) => Number(b.title === normalized) - Number(a.title === normalized)
       || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB));
+  // A recently inserted book may be absent only from the browser's directory.
+  // Check the small manifest once on a miss, reusing every unchanged bucket.
+  if (normalized && !matches.length && !refresh && Date.now() - index.at >= EMPTY_RESULT_CACHE_MS) {
+    return fetchPage(page, query, selection, true);
+  }
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
   let books: Book[] = [];
@@ -179,7 +186,10 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
   const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection) });
   const key = params.toString();
   const cached = pageCache.get(key);
-  if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  const empty = cached?.value.total === 0;
+  const revalidateIndex = Boolean(query.trim() && directory && Date.now() - directory.at >=
+    (empty ? EMPTY_RESULT_CACHE_MS : SEARCH_INDEX_CACHE_MS));
+  if (!refresh && !revalidateIndex && cached && Date.now() - cached.at < (empty ? EMPTY_RESULT_CACHE_MS : CACHE_MS)) return cached.value;
   const pending = inFlight.get(key);
   if (pending) return pending;
   const loading = (async () => {
@@ -191,7 +201,7 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
         catalogTotal: mockBooks.length, page: current, pageSize: 20,
         categories: [...new Set(mockBooks.map(book => book.category))] };
     } else {
-      result = await fetchPage(page, query, selection, refresh);
+      result = await fetchPage(page, query, selection, refresh || revalidateIndex);
     }
     for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
     pageCache.delete(key);
