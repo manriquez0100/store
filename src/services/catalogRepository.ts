@@ -99,14 +99,12 @@ const pageCache = new Map<string, { at: number; value: CatalogPage }>();
 const bookCache = new Map<string, { at: number; value: Book }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
-const SEARCH_INDEX_CACHE_MS = 30 * 1000;
-const EMPTY_RESULT_CACHE_MS = 15 * 1000;
 type IndexEntry = { title: string; text: string; category: string };
 type Directory = { at: number; revision: string; total: number; categories: string[];
   buckets: Record<string, Record<string, IndexEntry>> };
 const storageKey = `catalog-directory-v1:${projectId}:${collection}:${indexCollection}`;
 let directory: Directory | null = null;
-let indexRequest: Promise<Directory> | null = null;
+const indexRequests = new Map<boolean, Promise<Directory>>();
 try { directory = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); } catch { /* private mode or damaged cache */ }
 
 function decode(field: FirestoreField): unknown {
@@ -117,16 +115,17 @@ function decode(field: FirestoreField): unknown {
 
 async function request(url: string, body?: unknown): Promise<unknown> {
   if (!projectId) throw new Error('Falta configurar el proyecto de Firebase.');
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000),
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000),
     ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
   if (!response.ok) throw new Error(`No se pudo cargar el catálogo de Firebase (${response.status}).`);
   return response.json();
 }
 
-async function getDirectory(refresh: boolean): Promise<Directory> {
+async function getDirectory(refresh: boolean, liveSearch = false): Promise<Directory> {
   if (!refresh && directory && Date.now() - directory.at < CACHE_MS) return directory;
-  if (indexRequest) return indexRequest;
-  indexRequest = (async () => {
+  const pending = indexRequests.get(liveSearch);
+  if (pending) return pending;
+  const loading = (async () => {
     const document = await request(`${base}/${indexCollection}/manifest`) as { fields: FirestoreValue };
     const manifest = decode({ mapValue: { fields: document.fields } }) as {
       schemaVersion: number; total: number; categories: string[]; buckets: string[]; revision: string;
@@ -134,7 +133,7 @@ async function getDirectory(refresh: boolean): Promise<Directory> {
     if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.buckets)) throw new Error('El índice del catálogo no es válido.');
     const buckets: Directory['buckets'] = {};
     await Promise.all(manifest.buckets.map(async id => {
-      if (directory?.buckets[id]) { buckets[id] = directory.buckets[id]; return; }
+      if (!liveSearch && directory?.buckets[id]) { buckets[id] = directory.buckets[id]; return; }
       const bucket = await request(`${base}/${indexCollection}/${encodeURIComponent(id)}`) as { fields: FirestoreValue };
       buckets[id] = decode(bucket.fields.entries) as Record<string, IndexEntry>;
     }));
@@ -144,11 +143,13 @@ async function getDirectory(refresh: boolean): Promise<Directory> {
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* storage quota does not prevent browsing */ }
     return next;
   })();
-  try { return await indexRequest; } finally { indexRequest = null; }
+  indexRequests.set(liveSearch, loading);
+  try { return await loading; } finally { indexRequests.delete(liveSearch); }
 }
 
 async function fetchPage(page: number, query: string, selection: number, refresh: boolean): Promise<CatalogPage> {
-  const index = await getDirectory(refresh);
+  const liveSearch = Boolean(query.trim());
+  const index = await getDirectory(refresh || liveSearch, liveSearch);
   const normalized = normalizeSearch(query);
   const terms = normalized.split(' ').filter(Boolean);
   const pivot = selection ? ((Math.imul(selection, 2654435761) >>> 0).toString(16).padStart(8, '0').padEnd(24, '0')) : '';
@@ -156,11 +157,6 @@ async function fetchPage(page: number, query: string, selection: number, refresh
     .filter(([, entry]) => terms.every(term => entry.text.includes(term)))
     .sort(([idA, a], [idB, b]) => Number(b.title === normalized) - Number(a.title === normalized)
       || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB));
-  // A recently inserted book may be absent only from the browser's directory.
-  // Check the small manifest once on a miss, reusing every unchanged bucket.
-  if (normalized && !matches.length && !refresh && Date.now() - index.at >= EMPTY_RESULT_CACHE_MS) {
-    return fetchPage(page, query, selection, true);
-  }
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
   let books: Book[] = [];
@@ -186,10 +182,9 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
   const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection) });
   const key = params.toString();
   const cached = pageCache.get(key);
-  const empty = cached?.value.total === 0;
-  const revalidateIndex = Boolean(query.trim() && directory && Date.now() - directory.at >=
-    (empty ? EMPTY_RESULT_CACHE_MS : SEARCH_INDEX_CACHE_MS));
-  if (!refresh && !revalidateIndex && cached && Date.now() - cached.at < (empty ? EMPTY_RESULT_CACHE_MS : CACHE_MS)) return cached.value;
+  // Search results, including empty results, always come from a live Firebase
+  // request. Cache is reserved for browsing the home catalog without a query.
+  if (!query.trim() && !refresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
   const pending = inFlight.get(key);
   if (pending) return pending;
   const loading = (async () => {
@@ -201,7 +196,7 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
         catalogTotal: mockBooks.length, page: current, pageSize: 20,
         categories: [...new Set(mockBooks.map(book => book.category))] };
     } else {
-      result = await fetchPage(page, query, selection, refresh || revalidateIndex);
+      result = await fetchPage(page, query, selection, refresh);
     }
     for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
     pageCache.delete(key);

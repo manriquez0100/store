@@ -173,7 +173,7 @@ function App() {
           </div>
         </aside>
         <div className="catalog-content">
-          <div className="catalog-top"><div><p className="eyebrow">La estantería</p><h2>{query ? 'Resultados para tu búsqueda' : 'Encuentra tu próximo libro'}</h2></div><label className="search" htmlFor="book-search"><span>⌕</span><input id="book-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Título, autor o tema" /></label></div>
+          <div className="catalog-top"><div><p className="eyebrow">La estantería</p><h2>{query ? 'Resultados para tu búsqueda' : 'Encuentra tu próximo libro'}</h2></div><label className="search" htmlFor="book-search"><span>⌕</span><input id="book-search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setAppliedQuery(query); setPage(1); refreshCatalog(); } }} placeholder="Título, autor o tema" /></label></div>
           <div className="catalog-meta"><span>{total} {total === 1 ? 'título' : 'títulos'} disponibles · {BOOKS_PER_PAGE} por página</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México</span></div>
           {loading && <p className="status">Ordenando los libros para ti…</p>}
           <button className="refresh-selection" disabled={loading || refreshing} onClick={refreshCatalog}>

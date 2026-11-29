@@ -43,15 +43,19 @@ VITE_FIREBASE_PUBLIC_INDEX_COLLECTION=catalog_public_index
 La paginación pide únicamente las 20 fichas elegidas con una consulta `IN` sobre
 sus identificadores, sin offsets ni descargar las otras páginas. La búsqueda
 global y los saltos de página usan un índice compacto en `catalog_public_index`.
-La primera visita lee su manifiesto y bloques (actualmente 17 documentos); las
-siguientes reutilizan la copia del navegador durante cinco minutos. Al revisar
-el manifiesto se descargan solo los bloques que cambiaron.
+La portada puede reutilizar la copia del navegador durante cinco minutos.
+**Las búsquedas de la barra siempre consultan Firebase:** vuelven a leer el
+manifiesto, los bloques del índice y las 20 fichas seleccionadas, con HTTP
+`no-store`. No se reutilizan resultados de búsquedas anteriores, aunque estén
+vacíos. Pulsar Enter repite la consulta incluso si el texto no cambió.
 
 Permite lectura pública de `books` y `catalog_public_index` en las reglas de
 Firestore; conserva las escrituras bloqueadas al navegador. Las credenciales de
 administración pertenecen exclusivamente al entorno Python de los scrapers.
 
-El escritor local publica los cambios del índice agrupados cada cinco minutos.
+El escritor local publica los cambios del índice al confirmar cada guardado.
+Si falla la publicación, informa del error y deja el checkpoint pendiente para
+reintentar sin duplicar el libro. Los bloques sin cambios no se reescriben.
 No necesita estar accesible desde Internet: Render solo lee Firebase. Para crear
 el índice por primera vez, desde `Scrapper`, ejecuta:
 
