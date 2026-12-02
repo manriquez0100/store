@@ -17,7 +17,8 @@ const buckets = { a: {}, b: {} };
 let clock = Date.now();
 class ClockDate extends Date { static now() { return clock; } }
 const manifest = { schemaVersion: 1, total: 45, categories: ['Libros'], buckets: ['a', 'b'], revision: 'v1' };
-ids.forEach((id, index) => { buckets[index < 23 ? 'a' : 'b'][id] = { title: `libro ${index}`, text: `libro ${index} educacion mexico`, category: 'Libros' }; });
+const prices = new Map(ids.map((id, index) => [id, index < 43 ? (45 - index) * 10 : 0]));
+ids.forEach((id, index) => { buckets[index < 23 ? 'a' : 'b'][id] = { title: `libro ${index}`, text: `libro ${index} educacion mexico`, category: 'Libros', price: prices.get(id) }; });
 let calls = [];
 let stored = null;
 const storage = { getItem: () => stored, setItem: (key, value) => { stored = value; } };
@@ -33,7 +34,8 @@ async function fetch(url, options) {
     assert.ok(!('offset' in query));
     const selected = query.where.fieldFilter.value.arrayValue.values.map(value => value.referenceValue.split('/').at(-1));
     assert.ok(selected.length <= 20);
-    value = selected.map(id => ({ document: { name: `books/${id}`, ...document({ title: id === 'new-book' ? 'El pájaro espino' : `Libro ${ids.indexOf(id)}`, price: 200 }) } }));
+    // Firestore IN queries need not return documents in the requested order.
+    value = selected.slice().reverse().map(id => ({ document: { name: `books/${id}`, ...document({ title: id === 'new-book' ? 'El pájaro espino' : `Libro ${ids.indexOf(id)}`, price: prices.get(id) ?? 200 }) } }));
   } else value = { name: `books/${url.split('/').at(-1)}`, ...document({ title: 'Detalle', price: 200 }) };
   return { ok: true, json: async () => value };
 }
@@ -82,4 +84,27 @@ const inserted = await repo.getCatalogPage(1, 'El pájaro espino');
 assert.equal(inserted.total, 1, 'a newly indexed book replaces a cached empty result');
 assert.equal(inserted.books[0].title, 'El pájaro espino');
 assert.equal(calls.length - beforeNewBookSearch, 4, 'a new insertion is found immediately without waiting for cache expiry');
-console.log('Catalog REST pagination/search/cache checks passed. No backend calls or offset reads.');
+
+for (const order of ['price-asc', 'price-desc']) {
+  const beforeSort = calls.length;
+  const pages = [];
+  for (const page of [1, 2, 3]) pages.push(await repo.getCatalogPage(page, 'educación mexico', 0, false, order));
+  const sorted = pages.flatMap(page => page.books);
+  assert.equal(sorted.length, 45);
+  assert.equal(new Set(sorted.map(book => book.id)).size, 45, 'price pagination must not repeat or skip titles');
+  const expected = ids.slice(0, 43).sort((a, b) => order === 'price-asc' ? prices.get(a) - prices.get(b) : prices.get(b) - prices.get(a));
+  assert.deepEqual(Array.from(sorted, book => book.id), [...expected, ...ids.slice(43)], 'sort globally before selecting a page, with unquoted books last');
+  assert.equal(calls.length - beforeSort, 12, 'each sorted page reads only manifest, two index buckets and up to twenty book documents');
+}
+const defaultOrder = await repo.getCatalogPage(1);
+const ascending = await repo.getCatalogPage(1, '', 0, false, 'price-asc');
+const descending = await repo.getCatalogPage(1, '', 0, false, 'price-desc');
+assert.notEqual(defaultOrder.books[0].id, ascending.books[0].id, 'page cache is isolated by sort order');
+assert.notEqual(ascending.books[0].id, descending.books[0].id);
+// A fresh Firebase index price change moves a title between pages immediately.
+buckets.a2[ids[0]].price = 1;
+prices.set(ids[0], 1);
+const repriced = await repo.getCatalogPage(1, 'educación mexico', 0, false, 'price-asc');
+assert.equal(repriced.books[0].id, ids[0]);
+assert.equal(repriced.books[0].price, 1);
+console.log('Catalog REST checks passed: live search, global price ordering, twenty-document pages and isolated caches.');

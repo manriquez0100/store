@@ -91,6 +91,17 @@ export type CatalogPage = {
   page: number; pageSize: number; categories: string[];
 };
 
+export type CatalogOrder = 'relevance' | 'price-asc' | 'price-desc';
+
+function comparePrices(a: number | undefined, b: number | undefined, order: CatalogOrder) {
+  const hasA = Number.isFinite(a) && a! > 0;
+  const hasB = Number.isFinite(b) && b! > 0;
+  // Unquoted prices belong at the end in both directions.
+  if (hasA !== hasB) return hasA ? -1 : 1;
+  if (!hasA) return 0;
+  return order === 'price-desc' ? b! - a! : a! - b!;
+}
+
 const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const collection = import.meta.env.VITE_FIRESTORE_COLLECTION ?? 'books';
 const indexCollection = import.meta.env.VITE_FIREBASE_PUBLIC_INDEX_COLLECTION ?? 'catalog_public_index';
@@ -99,7 +110,7 @@ const pageCache = new Map<string, { at: number; value: CatalogPage }>();
 const bookCache = new Map<string, { at: number; value: Book }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
-type IndexEntry = { title: string; text: string; category: string };
+type IndexEntry = { title: string; text: string; category: string; price?: number };
 type Directory = { at: number; revision: string; total: number; categories: string[];
   buckets: Record<string, Record<string, IndexEntry>> };
 const storageKey = `catalog-directory-v1:${projectId}:${collection}:${indexCollection}`;
@@ -147,7 +158,7 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
   try { return await loading; } finally { indexRequests.delete(liveSearch); }
 }
 
-async function fetchPage(page: number, query: string, selection: number, refresh: boolean): Promise<CatalogPage> {
+async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder): Promise<CatalogPage> {
   const liveSearch = Boolean(query.trim());
   const index = await getDirectory(refresh || liveSearch, liveSearch);
   const normalized = normalizeSearch(query);
@@ -155,8 +166,10 @@ async function fetchPage(page: number, query: string, selection: number, refresh
   const pivot = selection ? ((Math.imul(selection, 2654435761) >>> 0).toString(16).padStart(8, '0').padEnd(24, '0')) : '';
   const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
     .filter(([, entry]) => terms.every(term => entry.text.includes(term)))
-    .sort(([idA, a], [idB, b]) => Number(b.title === normalized) - Number(a.title === normalized)
-      || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB));
+    .sort(([idA, a], [idB, b]) => order === 'relevance'
+      ? Number(b.title === normalized) - Number(a.title === normalized)
+        || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB)
+      : comparePrices(a.price, b.price, order) || idA.localeCompare(idB));
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
   let books: Book[] = [];
@@ -178,8 +191,8 @@ async function fetchPage(page: number, query: string, selection: number, refresh
   return { books, page: current, pageSize: 20, total: matches.length, catalogTotal: index.total, categories: index.categories };
 }
 
-export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false): Promise<CatalogPage> {
-  const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection) });
+export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false, order: CatalogOrder = 'relevance'): Promise<CatalogPage> {
+  const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection), order });
   const key = params.toString();
   const cached = pageCache.get(key);
   // Search results, including empty results, always come from a live Firebase
@@ -191,12 +204,13 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
     let result: CatalogPage;
     if (source === 'mock') {
       const filtered = mockBooks.filter(book => matchesBook(book, query));
+      if (order !== 'relevance') filtered.sort((a, b) => comparePrices(a.price, b.price, order) || a.id.localeCompare(b.id));
       const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / 20)));
       result = { books: filtered.slice((current - 1) * 20, current * 20), total: filtered.length,
         catalogTotal: mockBooks.length, page: current, pageSize: 20,
         categories: [...new Set(mockBooks.map(book => book.category))] };
     } else {
-      result = await fetchPage(page, query, selection, refresh);
+      result = await fetchPage(page, query, selection, refresh, order);
     }
     for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
     pageCache.delete(key);

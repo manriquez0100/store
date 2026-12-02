@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCatalogPage, getCatalogBook } from './services/catalogRepository';
+import type { CatalogOrder } from './services/catalogRepository';
 import { CatalogReach } from './CatalogReach';
 import { OxxoTicket } from './OxxoTicket';
 import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
@@ -120,6 +121,7 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(selectedBookId);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [page, setPage] = useState(1);
+  const [order, setOrder] = useState<CatalogOrder>('relevance');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -153,7 +155,7 @@ function App() {
     setError('');
     const force = refreshVersion !== lastRefresh.current;
     lastRefresh.current = refreshVersion;
-    getCatalogPage(page, appliedQuery, selectionVersion, force).then(result => {
+    getCatalogPage(page, appliedQuery, selectionVersion, force, appliedQuery.trim() ? order : 'relevance').then(result => {
       if (cancelled) return;
       setBooks(result.books); setTotal(result.total); setCatalogTotal(result.catalogTotal);
       setCategories(result.categories);
@@ -161,7 +163,7 @@ function App() {
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
       .finally(() => { if (!cancelled) { setLoading(false); setRefreshing(false); } });
     return () => { cancelled = true; };
-  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId]);
+  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, order]);
 
   useEffect(() => {
     if (!selectedId) { setDetailBook(null); return; }
@@ -216,9 +218,18 @@ function App() {
           <div className="catalog-top"><div><p className="eyebrow">{searching ? 'Tu búsqueda, aquí mismo' : 'La estantería'}</p><h2>{searching ? 'Los libros que encontramos' : 'Encuentra tu próximo libro'}</h2></div><a className="catalog-help" href={contactLink(`Hola, busco un ejemplar de «${query || 'un libro difícil de encontrar'}». ¿Me ayudan a encontrarlo?`)} target="_blank" rel="noreferrer">¿No aparece? Lo buscamos para ti ↗</a></div>
           <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
           {pendingSearch && <p className="status" role="status">Buscando ese libro para ti…</p>}
+          <div className="catalog-controls">
+          {searching && <label className="price-order" htmlFor="catalog-order">Ordenar por
+            <select id="catalog-order" value={order} onChange={event => { setOrder(event.target.value as CatalogOrder); setPage(1); }}>
+              <option value="relevance">Relevancia</option>
+              <option value="price-asc">Precio: menor a mayor</option>
+              <option value="price-desc">Precio: mayor a menor</option>
+            </select>
+          </label>}
           <button className="refresh-selection" disabled={loading || refreshing} onClick={refreshCatalog}>
             {refreshing ? 'Actualizando catálogo…' : 'Actualizar catálogo'}
           </button>
+          </div>
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map((book) => <article className="book-card source-frame" data-source={bookSource(book.source).id} key={book.id}><BookGallery book={book} onOpen={() => openBook(book.id)} /><div className="book-card-info">{book.badge && <span className="tag">{book.badge}</span>}<p>{book.author}</p><h3>{book.title}</h3>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<div><strong>{money(book.price)}</strong><button onClick={() => openBook(book.id)} aria-label={`Ver ${book.title}`}>Ver libro <span>→</span></button></div></div></article>)}</div>}

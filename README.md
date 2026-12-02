@@ -63,8 +63,9 @@ el índice por primera vez, desde `Scrapper`, ejecuta:
 .\.venv\Scripts\python.exe -m public_catalog_index
 ```
 
-El índice contiene identificadores y datos bibliográficos de búsqueda. Los
-precios y fotos se leen de las fichas vigentes de la página actual. Para actualizar
+El índice contiene identificadores, datos bibliográficos y el precio público para
+ordenar todas las coincidencias antes de paginar. Las fichas y fotos se leen solo
+para los 20 libros de la página actual. Para actualizar
 cambios hechos manualmente sin `updatedAt`, ejecuta `sync_catalog.py --refresh`
 antes de volver a publicar el índice, o espera la revisión diaria del escritor.
 
@@ -90,6 +91,19 @@ solicita confirmar el total por WhatsApp antes de mostrar instrucciones de depó
 No registra pagos ni reserva inventario: la confirmación sigue siendo manual.
 
 Validación adicional: `node test_payment_instructions.mjs`.
+
+## Orden de búsqueda
+
+El selector «Ordenar por» ofrece relevancia, precio de menor a mayor y precio de
+mayor a menor. Cambiar el orden vuelve a la primera página; las siguientes páginas
+conservan ese orden. Los libros sin precio van al final en ambas direcciones.
+Las búsquedas siguen consultando Firebase y no descargan todas las fichas.
+
+El escritor debe publicar el índice con precios usando `public_catalog_index.py`.
+La actualización inicial usa el espejo SQLite existente, sin volver a escanear
+las tiendas. Un cambio posterior de precio actualiza también su bloque del índice
+y el manifiesto (dos escrituras adicionales); cambiar el orden desde la tienda no
+escribe en Firebase. Las fotos no modifican este índice.
 
 ## Colores de las ofertas
 
