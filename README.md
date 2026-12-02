@@ -105,6 +105,27 @@ las tiendas. Un cambio posterior de precio actualiza también su bloque del índ
 y el manifiesto (dos escrituras adicionales); cambiar el orden desde la tienda no
 escribe en Firebase. Las fotos no modifican este índice.
 
+## Portada y estantes especializados
+
+El contador animado aparece junto a «750+ títulos encontrados» en la presentación
+y conserva el factor configurado (total del catálogo × 100). El encabezado mantiene
+un buscador compacto. Al copiar el contador solo se obtiene la cifra visible;
+la animación sigue avanzando de cero al total y respeta movimiento reducido.
+
+La portada abre «Libros con historia», un fondo procedente principalmente de
+AbeBooks y Tobeira de Oza. «Primeras ediciones» usa indicios explícitos en título,
+edición o formato; la procedencia por sí sola no acredita una primera edición.
+Se excluyen menciones de facsímil, reimpresión y negaciones. La confirmación final
+de edición y estado sigue siendo manual. «Todo el catálogo» y las búsquedas
+normales incluyen todas las fuentes.
+
+Los estantes filtran el índice compacto antes de paginar y leen como máximo 20
+fichas por página. No descargan un segundo catálogo para poblar una vitrina.
+El índice añade `source` y `firstEdition`, sin publicar costos ni márgenes.
+Tras actualizar el escritor se publica desde el espejo SQLite existente, sin
+reinsertar los libros. Un cambio de procedencia o de edición puede actualizar
+su bloque y el manifiesto; una publicación idéntica no añade escrituras.
+
 ## Colores de las ofertas
 
 El fondo de la tarjeta y de la portada en el detalle identifica la fuente de la

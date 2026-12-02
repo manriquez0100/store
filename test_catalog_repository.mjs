@@ -7,7 +7,7 @@ const normalizeSearch = value => value.normalize('NFD').replace(/[\u0300-\u036f]
 const source = readFileSync(new URL('./src/services/catalogRepository.ts', import.meta.url), 'utf8')
   .replaceAll('import.meta.env', JSON.stringify({ VITE_FIREBASE_PROJECT_ID: 'test', VITE_CATALOG_SOURCE: 'firebase' }));
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const field = value => typeof value === 'string' ? { stringValue: value }
+const field = value => typeof value === 'boolean' ? { booleanValue: value } : typeof value === 'string' ? { stringValue: value }
   : typeof value === 'number' ? { integerValue: String(value) }
     : Array.isArray(value) ? { arrayValue: { values: value.map(field) } }
       : { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, value]) => [key, field(value)])) } };
@@ -108,3 +108,29 @@ const repriced = await repo.getCatalogPage(1, 'educación mexico', 0, false, 'pr
 assert.equal(repriced.books[0].id, ids[0]);
 assert.equal(repriced.books[0].price, 1);
 console.log('Catalog REST checks passed: live search, global price ordering, twenty-document pages and isolated caches.');
+
+// Shelf membership comes from public index metadata, never from a source name
+// guessed to imply a first edition. The full catalog/search remain accessible.
+for (const id of ids) {
+  const entry = buckets.a2[id] ?? buckets.b[id];
+  entry.source = ids.indexOf(id) < 23 ? 'abebooks' : 'amazon';
+  entry.firstEdition = [ids[2], ids[25]].includes(id);
+}
+buckets.b[ids[24]].source = 'tobeiradeoza';
+const specialists = await repo.getCatalogPage(1, 'libro', 0, false, 'relevance', 'specialist');
+assert.equal(specialists.total, 25);
+assert.equal(specialists.books.length, 20);
+assert.deepEqual(Array.from(specialists.books.slice(0, 2), book => book.id), [ids[2], ids[25]], 'explicit first editions lead the specialist shelf');
+const specialistNext = await repo.getCatalogPage(2, 'libro', 0, false, 'relevance', 'specialist');
+assert.equal(specialistNext.books.length, 5);
+assert.ok(specialistNext.books.some(book => book.id === ids[24]), 'include Tobeira offers');
+assert.equal(new Set([...specialists.books, ...specialistNext.books].map(book => book.id)).size, 25);
+const editions = await repo.getCatalogPage(1, 'libro', 0, false, 'relevance', 'first-editions');
+assert.equal(editions.total, 2);
+assert.deepEqual(Array.from(editions.books, book => book.id), [ids[2], ids[25]], 'source alone must never classify a first edition');
+const all = await repo.getCatalogPage(1, 'libro');
+assert.equal(all.total, 45, 'ordinary search keeps the full catalog');
+const missingEdition = await repo.getCatalogPage(1, 'libro 44', 0, false, 'relevance', 'first-editions');
+assert.equal(missingEdition.total, 0);
+assert.equal(missingEdition.books.length, 0);
+console.log('Specialist shelves passed: source filtering, explicit edition evidence, pagination and empty states.');

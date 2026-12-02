@@ -24,9 +24,7 @@ export function CatalogReach({ total }: { total: number | null }) {
   const target = total.toLocaleString('es-MX');
   return <section className="catalog-reach" aria-label={`Encuentra tu libro entre más de ${target} títulos alrededor de todo el mundo.`}>
     <p aria-hidden="true">Encuentra tu libro entre más de</p>
-    <div className="reach-total" aria-hidden="true"><span className="rolling-number">{formatted.split('').map((character, index) => /\d/.test(character)
-      ? <span className="reel-window" key={index}><span className="reel-track" style={{ transform: `translateY(-${Number(character)}em)` }}>{Array.from({ length: 10 }, (_, digit) => <span key={digit}>{digit}</span>)}</span></span>
-      : <span className="reel-separator" key={index}>{character}</span>)}</span><span className="reach-unit">títulos</span></div>
+    <div className="reach-total" aria-hidden="true"><span className="rolling-number">{formatted}</span><span className="reach-unit">títulos</span></div>
     <p aria-hidden="true">alrededor de todo el mundo.</p>
   </section>;
 }

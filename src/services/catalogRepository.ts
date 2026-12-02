@@ -1,6 +1,7 @@
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
 import { matchesBook, normalizeSearch } from './catalogSearch';
+import { bookSource } from './bookSource';
 
 // Firebase is the normal catalog source.  Mocks remain available only while
 // configuring a project, or when VITE_CATALOG_SOURCE=mock is explicitly set.
@@ -92,6 +93,13 @@ export type CatalogPage = {
 };
 
 export type CatalogOrder = 'relevance' | 'price-asc' | 'price-desc';
+export type CatalogShelf = 'all' | 'specialist' | 'first-editions';
+
+function matchesShelf(entry: IndexEntry, shelf: CatalogShelf) {
+  if (shelf === 'first-editions') return entry.firstEdition === true;
+  if (shelf === 'specialist') return ['abebooks', 'tobeiradeoza'].includes(entry.source ?? '') || entry.firstEdition === true;
+  return true;
+}
 
 function comparePrices(a: number | undefined, b: number | undefined, order: CatalogOrder) {
   const hasA = Number.isFinite(a) && a! > 0;
@@ -110,10 +118,10 @@ const pageCache = new Map<string, { at: number; value: CatalogPage }>();
 const bookCache = new Map<string, { at: number; value: Book }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
-type IndexEntry = { title: string; text: string; category: string; price?: number };
+type IndexEntry = { title: string; text: string; category: string; price?: number; source?: string; firstEdition?: boolean };
 type Directory = { at: number; revision: string; total: number; categories: string[];
   buckets: Record<string, Record<string, IndexEntry>> };
-const storageKey = `catalog-directory-v1:${projectId}:${collection}:${indexCollection}`;
+const storageKey = `catalog-directory-v2:${projectId}:${collection}:${indexCollection}`;
 let directory: Directory | null = null;
 const indexRequests = new Map<boolean, Promise<Directory>>();
 try { directory = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); } catch { /* private mode or damaged cache */ }
@@ -158,16 +166,17 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
   try { return await loading; } finally { indexRequests.delete(liveSearch); }
 }
 
-async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder): Promise<CatalogPage> {
+async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder, shelf: CatalogShelf): Promise<CatalogPage> {
   const liveSearch = Boolean(query.trim());
   const index = await getDirectory(refresh || liveSearch, liveSearch);
   const normalized = normalizeSearch(query);
   const terms = normalized.split(' ').filter(Boolean);
   const pivot = selection ? ((Math.imul(selection, 2654435761) >>> 0).toString(16).padStart(8, '0').padEnd(24, '0')) : '';
   const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
-    .filter(([, entry]) => terms.every(term => entry.text.includes(term)))
+    .filter(([, entry]) => matchesShelf(entry, shelf) && terms.every(term => entry.text.includes(term)))
     .sort(([idA, a], [idB, b]) => order === 'relevance'
-      ? Number(b.title === normalized) - Number(a.title === normalized)
+      ? (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
+        || Number(b.title === normalized) - Number(a.title === normalized)
         || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB)
       : comparePrices(a.price, b.price, order) || idA.localeCompare(idB));
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
@@ -191,8 +200,8 @@ async function fetchPage(page: number, query: string, selection: number, refresh
   return { books, page: current, pageSize: 20, total: matches.length, catalogTotal: index.total, categories: index.categories };
 }
 
-export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false, order: CatalogOrder = 'relevance'): Promise<CatalogPage> {
-  const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection), order });
+export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false, order: CatalogOrder = 'relevance', shelf: CatalogShelf = 'all'): Promise<CatalogPage> {
+  const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection), order, shelf });
   const key = params.toString();
   const cached = pageCache.get(key);
   // Search results, including empty results, always come from a live Firebase
@@ -203,14 +212,14 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
   const loading = (async () => {
     let result: CatalogPage;
     if (source === 'mock') {
-      const filtered = mockBooks.filter(book => matchesBook(book, query));
+      const filtered = mockBooks.filter(book => matchesBook(book, query) && matchesShelf({ title: book.title, text: '', category: book.category, source: bookSource(book.source).id }, shelf));
       if (order !== 'relevance') filtered.sort((a, b) => comparePrices(a.price, b.price, order) || a.id.localeCompare(b.id));
       const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / 20)));
       result = { books: filtered.slice((current - 1) * 20, current * 20), total: filtered.length,
         catalogTotal: mockBooks.length, page: current, pageSize: 20,
         categories: [...new Set(mockBooks.map(book => book.category))] };
     } else {
-      result = await fetchPage(page, query, selection, refresh, order);
+      result = await fetchPage(page, query, selection, refresh, order, shelf);
     }
     for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
     pageCache.delete(key);

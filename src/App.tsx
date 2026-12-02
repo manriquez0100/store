@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCatalogPage, getCatalogBook } from './services/catalogRepository';
-import type { CatalogOrder } from './services/catalogRepository';
+import type { CatalogOrder, CatalogShelf } from './services/catalogRepository';
 import { CatalogReach } from './CatalogReach';
 import { OxxoTicket } from './OxxoTicket';
 import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
@@ -96,13 +96,28 @@ function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack }: {
   </header>;
 }
 
-function ServiceIntro({ onHow }: { onHow: () => void }) {
+function ServiceIntro({ onHow, catalogTotal }: { onHow: () => void; catalogTotal: number | null }) {
   return <section className="hero service-hero">
-    <div className="hero-copy"><p className="eyebrow">Fundada en 2021 · Librería independiente en México</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Especialistas en libros raros, descatalogados y difíciles de encontrar.</strong> Buscamos en librerías de todo el mundo y llevamos ese libro hasta tu puerta.</p>
-      <div className="service-proof"><span><b>750+</b> títulos encontrados</span><span><b>Desde 2021</b> conectando lectores y libros</span></div>
+    <div className="hero-copy"><p className="eyebrow">Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Libros raros, descatalogados y ediciones que cuentan otra historia.</strong> Buscamos en librerías de todo el mundo ese título que no has encontrado y lo llevamos hasta tu puerta.</p>
+      <div className="bibliophile-topics"><span>Libros de viejo</span><span>Ediciones singulares</span><span>Búsquedas por encargo</span></div>
+      <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 100} /></div>
       <button className="hero-how" onClick={onHow}>Así encontramos tu próximo libro <span>↗</span></button>
     </div>
     <aside className="hero-payment"><div className="hero-payment-top"><span className="oxxo-mark">OXXO</span><span>A tu ritmo.<br />Con tranquilidad.</span></div><p className="eyebrow">Tu libro también se puede pagar en efectivo</p><h2>Los datos de tu tarjeta<br /><em>se quedan contigo.</em></h2><p>Haz tu depósito en OXXO, envíanos la foto del comprobante por WhatsApp y te acompañamos hasta la entrega.</p><div className="payment-points"><span>✓ Sin ingresar datos bancarios en la web</span><span>✓ Atención de persona a persona</span><span>✓ Total y entrega estimada antes de pagar</span></div></aside>
+  </section>;
+}
+
+const shelves: { id: CatalogShelf; label: string; number: string; description: string }[] = [
+  { id: 'specialist', label: 'Libros con historia', number: 'I', description: 'Un fondo de librerías especializadas y ejemplares para mirar con calma.' },
+  { id: 'first-editions', label: 'Primeras ediciones', number: 'II', description: 'Ejemplares que indican primera edición en sus datos bibliográficos.' },
+  { id: 'all', label: 'Todo el catálogo', number: 'III', description: 'Literatura, historia y nuevos descubrimientos para cada lector.' },
+];
+
+function SpecialistShelves({ selected, onSelect }: { selected: CatalogShelf; onSelect: (shelf: CatalogShelf) => void }) {
+  return <section className="specialist-shelves" aria-labelledby="shelves-title">
+    <div className="shelves-heading"><div><p className="eyebrow">El gabinete de los hallazgos</p><h2 id="shelves-title">Hay libros que merecen<br /><em>una segunda búsqueda.</em></h2></div><p>Una edición que recuerdas. Un título fuera de circulación. Un ejemplar para tu colección. Empieza por uno de nuestros estantes.</p></div>
+    <div className="shelf-choices" role="group" aria-label="Estantes de la librería">{shelves.map(shelf => <button type="button" key={shelf.id} aria-pressed={selected === shelf.id} className={selected === shelf.id ? 'is-selected' : ''} onClick={() => onSelect(shelf.id)}><span className="shelf-number">{shelf.number}</span><span><strong>{shelf.label}</strong><small>{shelf.description}</small></span><span className="shelf-arrow" aria-hidden="true">↗</span></button>)}</div>
+    <p className="shelves-note">Cada ejemplar tiene su historia. Confirmamos contigo la edición, el estado y la disponibilidad antes de la compra.</p>
   </section>;
 }
 
@@ -122,6 +137,7 @@ function App() {
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<CatalogOrder>('relevance');
+  const [shelf, setShelf] = useState<CatalogShelf>('specialist');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -155,7 +171,7 @@ function App() {
     setError('');
     const force = refreshVersion !== lastRefresh.current;
     lastRefresh.current = refreshVersion;
-    getCatalogPage(page, appliedQuery, selectionVersion, force, appliedQuery.trim() ? order : 'relevance').then(result => {
+    getCatalogPage(page, appliedQuery, selectionVersion, force, appliedQuery.trim() ? order : 'relevance', appliedQuery.trim() ? 'all' : shelf).then(result => {
       if (cancelled) return;
       setBooks(result.books); setTotal(result.total); setCatalogTotal(result.catalogTotal);
       setCategories(result.categories);
@@ -163,7 +179,7 @@ function App() {
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
       .finally(() => { if (!cancelled) { setLoading(false); setRefreshing(false); } });
     return () => { cancelled = true; };
-  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, order]);
+  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, order, shelf]);
 
   useEffect(() => {
     if (!selectedId) { setDetailBook(null); return; }
@@ -187,7 +203,7 @@ function App() {
   }, [categories]);
   const normalizedQuery = query.trim().toLocaleLowerCase('es-MX');
   const openBook = (id: string) => { location.hash = `/libro/${id}`; scrollTo({ top: 0, behavior: 'smooth' }); };
-  const goHome = () => { location.hash = ''; setSelectedId(null); setQuery(''); setAppliedQuery(''); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const goHome = () => { location.hash = ''; setSelectedId(null); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => {
     setQuery(value);
     if (selectedId) { location.hash = ''; setSelectedId(null); }
@@ -198,11 +214,16 @@ function App() {
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
   const searching = Boolean(query.trim());
   const pendingSearch = loading || query !== appliedQuery;
+  const shelfTitle = shelves.find(item => item.id === shelf)!.label;
+  const selectShelf = (next: CatalogShelf) => {
+    setShelf(next); setPage(1);
+    requestAnimationFrame(() => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
     <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onHow={showHow} onBack={selectedId ? backToResults : undefined} />
     {selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
-    {!searching && <ServiceIntro onHow={showHow} />}
+    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
         <aside className="theme-panel" aria-label="Temas del catálogo">
@@ -210,12 +231,13 @@ function App() {
           <div className="theme-list">
             {themes.map((theme) => {
               const active = normalizedQuery === theme.search.toLocaleLowerCase('es-MX');
-              return <button className={`theme-button ${active ? 'is-active' : ''}`} key={theme.search || 'all'} onClick={() => { beginSearch(theme.search); setAppliedQuery(theme.search); setPage(1); }}>{theme.label}<span>→</span></button>;
+              return <button className={`theme-button ${active && (theme.search || shelf === 'all') ? 'is-active' : ''}`} key={theme.search || 'all'} onClick={() => { setShelf('all'); beginSearch(theme.search); setAppliedQuery(theme.search); setPage(1); }}>{theme.label}<span>→</span></button>;
             })}
           </div>
         </aside>
         <div className="catalog-content" aria-busy={pendingSearch}>
-          <div className="catalog-top"><div><p className="eyebrow">{searching ? 'Tu búsqueda, aquí mismo' : 'La estantería'}</p><h2>{searching ? 'Los libros que encontramos' : 'Encuentra tu próximo libro'}</h2></div><a className="catalog-help" href={contactLink(`Hola, busco un ejemplar de «${query || 'un libro difícil de encontrar'}». ¿Me ayudan a encontrarlo?`)} target="_blank" rel="noreferrer">¿No aparece? Lo buscamos para ti ↗</a></div>
+          <div className="catalog-top"><div><p className="eyebrow">{searching ? 'Tu búsqueda, aquí mismo' : 'Un estante abierto al mundo'}</p><h2>{searching ? 'Los libros que encontramos' : shelfTitle}</h2></div><a className="catalog-help" href={contactLink(`Hola, busco un ejemplar de «${query || 'un libro difícil de encontrar'}». ¿Me ayudan a encontrarlo?`)} target="_blank" rel="noreferrer">¿No aparece? Lo buscamos para ti ↗</a></div>
+          {!searching && <><div className="shelf-tabs" role="group" aria-label="Cambiar estante">{shelves.map(item => <button key={item.id} type="button" aria-pressed={shelf === item.id} onClick={() => selectShelf(item.id)}>{item.label}</button>)}</div>{shelf === 'first-editions' && <p className="edition-note">Primera edición indicada en la ficha. Sujeta a confirmación bibliográfica; no equivale necesariamente a la primera edición de la obra en todos los idiomas.</p>}</>}
           <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
           {pendingSearch && <p className="status" role="status">Buscando ese libro para ti…</p>}
           <div className="catalog-controls">
@@ -234,11 +256,11 @@ function App() {
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map((book) => <article className="book-card source-frame" data-source={bookSource(book.source).id} key={book.id}><BookGallery book={book} onOpen={() => openBook(book.id)} /><div className="book-card-info">{book.badge && <span className="tag">{book.badge}</span>}<p>{book.author}</p><h3>{book.title}</h3>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<div><strong>{money(book.price)}</strong><button onClick={() => openBook(book.id)} aria-label={`Ver ${book.title}`}>Ver libro <span>→</span></button></div></div></article>)}</div>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
-          {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>Que no esté aquí no significa que no exista.</h3><p>Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.</p><a className="primary-link" href={contactLink(`Hola, no encontré «${query}» en el catálogo. ¿Podrían ayudarme a buscarlo?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
+          {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>{!searching && shelf === 'first-editions' ? 'La próxima primera edición puede ser la tuya.' : 'Que no esté aquí no significa que no exista.'}</h3><p>{!searching && shelf === 'first-editions' ? 'Aún no hay ejemplares con primera edición indicada en este estante. Cuéntanos qué obra o edición estás buscando.' : 'Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.'}</p><a className="primary-link" href={contactLink(`Hola, busco ${!searching && shelf === 'first-editions' ? 'una primera edición' : `«${query || 'un libro difícil de encontrar'}»`}. ¿Podrían ayudarme?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
         </div>
       </div>
     </section>
-    {!searching && <><HowItWorks /><div className="catalog-world"><CatalogReach total={catalogTotal === null ? null : catalogTotal * 100} /></div></>}
+    {!searching && <HowItWorks />}
     </>}
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
     <footer>LBM <span>·</span> Libros que vuelven a encontrarte</footer>
