@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://los-libros-de-la-buena-memoria-edks.onrender.com/sitemap.xml
