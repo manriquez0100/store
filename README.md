@@ -90,3 +90,10 @@ solicita confirmar el total por WhatsApp antes de mostrar instrucciones de depó
 No registra pagos ni reserva inventario: la confirmación sigue siendo manual.
 
 Validación adicional: `node test_payment_instructions.mjs`.
+
+## Colores de las ofertas
+
+El fondo de la tarjeta y de la portada en el detalle identifica la fuente de la
+oferta: Amazon amarillo, BuscaLibre naranja, AbeBooks verde, Tobeira de Oza
+morado y Mercado Libre azul. Las fuentes desconocidas usan un fondo neutro.
+No se muestran etiquetas con los nombres de las plataformas al cliente.

@@ -3,6 +3,7 @@ import { getCatalogPage, getCatalogBook } from './services/catalogRepository';
 import { CatalogReach } from './CatalogReach';
 import { OxxoTicket } from './OxxoTicket';
 import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
+import { bookSource } from './services/bookSource';
 import type { Book } from './types';
 
 const BOOKS_PER_PAGE = 20;
@@ -220,7 +221,7 @@ function App() {
           </button>
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
-          {!pendingSearch && !error && <div className="book-grid">{pageBooks.map((book) => <article className="book-card" key={book.id}><BookGallery book={book} onOpen={() => openBook(book.id)} /><div className="book-card-info">{book.badge && <span className="tag">{book.badge}</span>}<p>{book.author}</p><h3>{book.title}</h3><div><strong>{money(book.price)}</strong><button onClick={() => openBook(book.id)} aria-label={`Ver ${book.title}`}>Ver libro <span>→</span></button></div></div></article>)}</div>}
+          {!pendingSearch && !error && <div className="book-grid">{pageBooks.map((book) => <article className="book-card source-frame" data-source={bookSource(book.source).id} key={book.id}><BookGallery book={book} onOpen={() => openBook(book.id)} /><div className="book-card-info">{book.badge && <span className="tag">{book.badge}</span>}<p>{book.author}</p><h3>{book.title}</h3>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<div><strong>{money(book.price)}</strong><button onClick={() => openBook(book.id)} aria-label={`Ver ${book.title}`}>Ver libro <span>→</span></button></div></div></article>)}</div>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>Que no esté aquí no significa que no exista.</h3><p>Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.</p><a className="primary-link" href={contactLink(`Hola, no encontré «${query}» en el catálogo. ¿Podrían ayudarme a buscarlo?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
         </div>
@@ -252,13 +253,13 @@ function BookDetail({ book }: { book: Book }) {
   const [showTicket, setShowTicket] = useState(false);
   const whatsappMessage = encodeURIComponent(`Hola, quiero comprar “${book.title}” por ${money(book.price)}.`);
   return <>
-    <section className="detail-layout">
+    <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
       <div className="detail-cover"><BookGallery book={book} large /></div>
       <article className="detail-copy">
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>
         <h2>{book.author}</h2>
-        {book.source === 'abebooks' && <AbeBooksOffer book={book} />}
+        {['abebooks', 'tobeiradeoza'].includes(bookSource(book.source).id) && <AbeBooksOffer book={book} />}
         <p className="description">{book.description}</p>
         <dl>
           <div><dt>Editorial</dt><dd>{book.publisher}</dd></div>
@@ -285,7 +286,7 @@ function AbeBooksOffer({ book }: { book: Book }) {
       <div><dt>Librería vendedora</dt><dd>{book.sellerName || 'Por confirmar'}</dd></div>
       <div><dt>Reputación del vendedor</dt><dd><SellerReputation book={book} /></dd></div>
     </dl>
-    <p className="international-price-note">El precio puede ser más alto debido al país de origen del libro y los costos de envío internacional a México.</p>
+    <p className="international-price-note">{bookSource(book.source).id === 'tobeiradeoza' ? 'Importe estimado convertido de euros a pesos mexicanos. La disponibilidad de envío a México, su costo y la llegada deben confirmarse antes de pagar.' : 'El precio puede ser más alto debido al país de origen del libro y los costos de envío internacional a México.'}</p>
     {book.priceIncludesShipping === true && <p className="offer-shipping-status">El precio incluye envío a México.</p>}
     {book.priceIncludesShipping === false && <p className="offer-shipping-status">Envío a México pendiente de cotizar.</p>}
     <details>

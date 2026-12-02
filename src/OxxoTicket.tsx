@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Book } from './types';
 import { contactLink, estimatedArrival, OXXO_BANK, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount } from './services/paymentInstructions';
+import { bookSource } from './services/bookSource';
 
 export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -32,7 +33,7 @@ export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void 
   return <dialog ref={dialog} className="oxxo-dialog" aria-labelledby="ticket-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="ticket-sheet">
+    <div className="ticket-sheet source-frame" data-source={bookSource(book.source).id}>
       <button type="button" className="ticket-close" aria-label="Cerrar instrucciones de pago" onClick={onClose}>×</button>
       <header className="ticket-header"><div className="ticket-brand-line"><span className="oxxo-mark">OXXO</span><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">Depósito en efectivo · MXN</span></header>
       <div className="ticket-book">

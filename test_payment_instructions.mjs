@@ -12,11 +12,12 @@ function load(file, dependencies = {}) {
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
-  vm.runInNewContext(code, { exports, require: name => dependencies[name] ?? require(name) });
+  vm.runInNewContext(code, { exports, URL, require: name => dependencies[name] ?? require(name) });
   return exports;
 }
 const payment = load('./src/services/paymentInstructions.ts');
-const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment });
+const source = load('./src/services/bookSource.ts');
+const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source });
 const book = { id: 'test-book', title: 'El pájaro espino', author: 'Colleen McCullough', price: 849.9,
   delivery: '10 a 14 días hábiles', imageUrl: 'https://example.test/book.jpg' };
 assert.equal(payment.OXXO_DEPOSIT_NUMBER, '4152314360776135');
@@ -38,4 +39,9 @@ const pending = renderToStaticMarkup(createElement(OxxoTicket, { book: { ...book
 assert.ok(pending.includes('Por confirmar'));
 assert.ok(!pending.includes('4152 3143 6077 6135'), 'do not instruct a deposit while shipping is unquoted');
 assert.ok(pending.includes('Confirmar total por WhatsApp'));
+for (const [input, id] of [['Amazon', 'amazon'], ['buscalibre.com.mx', 'buscalibre'], ['AbeBooks', 'abebooks'], ['tobeiradeoza', 'tobeiradeoza'], ['tobeiredeoza', 'tobeiradeoza'], ['Mercado Libre', 'mercadolibre']]) {
+  assert.equal(source.bookSource(input).id, id);
+}
+assert.equal(source.bookSource('https://www.abebooks.com/books-amazonas').id, 'abebooks');
+assert.equal(source.bookSource('https://example.test/amazon-book').id, 'other');
 console.log('OXXO ticket checks passed: exact cents, deposit number, arrival and unquoted shipping.');

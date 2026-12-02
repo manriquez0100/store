@@ -74,7 +74,7 @@ function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
       ...(fields.imageUrls?.arrayValue?.values ?? fields.image_urls?.arrayValue?.values ?? []).map(value => value.stringValue ?? ''),
     ].filter(value => /^https?:\/\//i.test(value)))],
     badge: getString('badge') || undefined,
-    source: getString('source'),
+    source: getString('source') || getString('fuente') || getString('url') || getString('link'),
     originCountry: getString('originCountry'),
     sellerName: getString('sellerName'),
     sellerLocation: getString('sellerLocation'),

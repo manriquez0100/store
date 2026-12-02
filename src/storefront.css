@@ -37,3 +37,20 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #8c9c
 
 .search-reassurance strong{font-weight:600;color:#445e33}.search-reassurance .search-world{padding:0;font-weight:400}
 @media(max-width:600px){.search-reassurance{font-size:10px;line-height:1.6}.search-reassurance .search-world{display:none}}
+
+/* Supplier colors follow the offer shown on each card, independent of the cover. */
+.source-frame{--source-bg:#ece9df;--source-border:#bdbbac;--source-ink:#59604b;--source-dot:#7c806a}
+[data-source="amazon"]{--source-bg:#fff1b8;--source-border:#d4b44d;--source-ink:#65500f;--source-dot:#ad8500}
+[data-source="buscalibre"]{--source-bg:#ffe0c9;--source-border:#dba170;--source-ink:#793f1b;--source-dot:#cd7131}
+[data-source="abebooks"]{--source-bg:#dfeeda;--source-border:#8eb27e;--source-ink:#395d30;--source-dot:#598946}
+[data-source="tobeiradeoza"]{--source-bg:#ebdef8;--source-border:#b095cc;--source-ink:#60407e;--source-dot:#8960ac}
+[data-source="mercadolibre"]{--source-bg:#dcecf9;--source-border:#8eb2cf;--source-ink:#335c7b;--source-dot:#5485ad}
+.book-card.source-frame{padding:10px;border:1px solid var(--source-border);border-radius:7px;background:var(--source-bg)}
+.book-card.source-frame .book-card-info>p{color:var(--source-ink)}.book-card.source-frame .book-cover{box-shadow:none}.book-card.source-frame .book-gallery{border-radius:3px;overflow:hidden}
+.is-searching .book-card.source-frame .book-cover{height:clamp(170px,calc(100dvh - 550px),290px)}
+.detail-layout.source-frame .detail-cover{padding:13px;background:var(--source-bg);border:1px solid var(--source-border);border-radius:7px}.detail-layout.source-frame .purchase-card{background:var(--source-bg)}
+.detail-layout[data-source="tobeiradeoza"] .abebooks-offer{background:#efe6f7;border-color:#b5a1c9}.detail-layout[data-source="tobeiradeoza"] .international-price-note{background:#e6d8f1;border-color:#8b6ba8}
+.ticket-sheet.source-frame{border-bottom-color:var(--source-border)}
+@media(max-width:600px){.book-card.source-frame{padding:8px}.is-searching .book-card.source-frame .book-cover{height:clamp(175px,calc(100dvh - 550px),235px)}}
+
+.card-shipping-note{display:block;margin:-5px 0 12px;color:var(--source-ink);font-size:10px;line-height:1.5}
