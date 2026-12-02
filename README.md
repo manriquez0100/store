@@ -72,3 +72,21 @@ Después de cambiar las variables `VITE_*` o el código, vuelve a compilar y
 desplegar en Render. No necesitas crear un servicio Python público para la tienda.
 
 Validación local: `npm run build` y `node test_catalog_repository.mjs`.
+
+## Búsqueda y pago en OXXO
+
+La cabecera comparte el buscador entre catálogo y detalle. Al escribir, la
+presentación se sustituye por los resultados en la misma zona y se conserva el
+foco, también en celular. Las búsquedas continúan consultando Firebase.
+
+«Pagar en OXXO» abre instrucciones con portada, título, importe con centavos,
+llegada estimada y el número de depósito configurado en
+`src/services/paymentInstructions.ts`. Incluye copiar el número, imprimir/guardar
+el ticket y abrir WhatsApp para confirmar el pedido o compartir el comprobante.
+La página no pide tarjeta, NIP, CVV ni contraseña del cliente.
+
+Si el precio no está disponible o el envío está pendiente de cotizar, el ticket
+solicita confirmar el total por WhatsApp antes de mostrar instrucciones de depósito.
+No registra pagos ni reserva inventario: la confirmación sigue siendo manual.
+
+Validación adicional: `node test_payment_instructions.mjs`.
