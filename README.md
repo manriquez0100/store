@@ -189,3 +189,17 @@ El fondo de la tarjeta y de la portada en el detalle identifica la fuente de la
 oferta: Amazon amarillo, BuscaLibre naranja, AbeBooks verde, Tobeira de Oza
 morado y Mercado Libre azul. Las fuentes desconocidas usan un fondo neutro.
 No se muestran etiquetas con los nombres de las plataformas al cliente.
+
+## Diseño editorial y movimiento
+
+`src/editorial.css` concentra la presentación editorial: bosque, papel cálido,
+acentos dorados y portadas con volumen. La vitrina de la portada reutiliza tres
+libros de la página ya consultada; no hace lecturas adicionales de Firebase.
+Los estantes aparecen suavemente con IntersectionObserver; los resultados no se
+retrasan por animaciones. Los placeholders de carga no inventan información.
+Los efectos de elevación requieren ratón y se desactivan con movimiento reducido,
+al igual que la confirmación visual del carrito. No se añadieron dependencias.
+
+Las etiquetas promocionales heredadas no se presentan como garantías de rareza,
+primera edición, descuento o disponibilidad. Se mantienen los colores de las
+fuentes y las comprobaciones de edición existentes.

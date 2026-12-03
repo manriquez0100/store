@@ -85,7 +85,7 @@ function Pagination({ currentPage, totalPages, onPageChange }: {
 function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: string) => void; onAdd: (book: Book) => void; inCart: boolean }) {
   return <article className="book-card source-frame" data-source={bookSource(book.source).id}>
     <BookGallery book={book} onOpen={() => onOpen(book.id)} />
-    <div className="book-card-info">{book.badge && <span className="tag">{book.badge}</span>}<h3><button className="book-title-link" onClick={() => onOpen(book.id)}>{book.title}</button></h3><p>{book.author}</p><small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
+    <div className="book-card-info"><h3><button className="book-title-link" onClick={() => onOpen(book.id)}>{book.title}</button></h3><p>{book.author}</p><small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
   </article>;
 }
 
@@ -96,7 +96,7 @@ function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack, cartCou
 }) {
   return <header className="site-header store-header">
     <div className="header-row"><button className="brand" onClick={onHome} aria-label="Ir al inicio"><span>LBM</span><b>Los libros de<br />la buena memoria</b></button>
-      <nav>{onBack && <button className="back-link" onClick={onBack}>← Volver a resultados</button>}<button className="header-how" onClick={onHow}>Cómo funciona</button><a className="header-cta" href={contactLink('Hola, quisiera ayuda para encontrar un libro.')} target="_blank" rel="noreferrer">Hablemos por WhatsApp ↗</a><button className="header-cart" onClick={onCart} aria-label={`Ver carrito: ${cartCount} ${cartCount === 1 ? 'libro' : 'libros'}`}>Carrito <b>{cartCount}</b></button></nav>
+      <nav>{onBack && <button className="back-link" onClick={onBack}>← Volver a resultados</button>}<button className="header-how" onClick={onHow}>Cómo funciona</button><a className="header-cta" href={contactLink('Hola, quisiera ayuda para encontrar un libro.')} target="_blank" rel="noreferrer">Hablemos por WhatsApp ↗</a><button className="header-cart" onClick={onCart} aria-label={`Ver carrito: ${cartCount} ${cartCount === 1 ? 'libro' : 'libros'}`}>Carrito <b key={cartCount}>{cartCount}</b></button></nav>
     </div>
     <form className="catalog-search" role="search" onSubmit={event => { event.preventDefault(); onSearch(); }}>
       <label htmlFor="book-search" className="sr-only">Busca un título, autor o tema</label><span className="search-symbol" aria-hidden="true">⌕</span>
@@ -104,19 +104,27 @@ function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack, cartCou
       {query && <button type="button" className="clear-search" aria-label="Borrar búsqueda" onClick={() => onChange('')}>×</button>}
       <button type="submit" className="search-submit">Buscar <span aria-hidden="true">→</span></button>
     </form>
-    <p className="search-reassurance"><span className="search-world">Libros de todo el mundo · </span><strong>Paga en OXXO sin ingresar tus datos bancarios</strong></p>
+    <p className="search-reassurance"><span className="search-world">Libros de todo el mundo · </span><strong>OXXO o transferencia · Sin ingresar tus datos bancarios</strong></p>
   </header>;
 }
 
-function ServiceIntro({ onHow, catalogTotal }: { onHow: () => void; catalogTotal: number | null }) {
-  return <section className="hero service-hero">
-    <div className="hero-copy"><p className="eyebrow">Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Libros raros, descatalogados y ediciones que cuentan otra historia.</strong> Buscamos en librerías de todo el mundo ese título que no has encontrado y lo llevamos hasta tu puerta.</p>
+function ServiceIntro({ onHow, catalogTotal, books, onOpen }: { onHow: () => void; catalogTotal: number | null; books: Book[]; onOpen: (id: string) => void }) {
+  return <section className="hero service-hero" aria-label="Una librería para los libros difíciles de encontrar">
+    <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Encontramos el libro que no has encontrado y lo llevamos a la puerta de tu casa.</strong> Libros raros, descatalogados y ediciones singulares. Una búsqueda personal, en librerías de todo el mundo.</p>
       <div className="bibliophile-topics"><span>Libros de viejo</span><span>Ediciones singulares</span><span>Búsquedas por encargo</span></div>
       <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 100} /></div>
       <button className="hero-how" onClick={onHow}>Así encontramos tu próximo libro <span>↗</span></button>
     </div>
-    <aside className="hero-payment"><div className="hero-payment-top"><span className="oxxo-mark">OXXO</span><span>A tu ritmo.<br />Con tranquilidad.</span></div><p className="eyebrow">Tu libro también se puede pagar en efectivo</p><h2>Los datos de tu tarjeta<br /><em>se quedan contigo.</em></h2><p>Haz tu depósito en OXXO, envíanos la foto del comprobante por WhatsApp y te acompañamos hasta la entrega.</p><div className="payment-points"><span>✓ Sin ingresar datos bancarios en la web</span><span>✓ Atención de persona a persona</span><span>✓ Total y entrega estimada antes de pagar</span></div></aside>
+    <div className="hero-discovery"><div className="discovery-caption"><span>EX LIBRIS · BUENA MEMORIA</span><span aria-hidden="true">01 — ∞</span></div>
+      <div className="discovery-books" aria-label="Ejemplares de nuestro catálogo">{books.slice(0, 3).map((book, index) => <button className={`hero-volume volume-${index}`} key={book.id} onClick={() => onOpen(book.id)} aria-label={`Descubrir ${book.title}`}><Cover book={book} /></button>)}{!books.length && <div className="discovery-placeholder" aria-label="Preparando las portadas del catálogo"><span /><span /><span /></div>}<span className="library-seal" aria-hidden="true">Libros que<br /><b>vuelven</b><br />a encontrarte</span></div>
+      <p className="discovery-footnote">Cada ejemplar, una historia. Cada búsqueda, un encuentro.</p>
+      <aside className="hero-payment"><span className="oxxo-mark">OXXO</span><div><p className="eyebrow">A tu ritmo. Con tranquilidad.</p><h2>En efectivo o por transferencia.</h2><p>Sin ingresar datos bancarios en la web. Te acompañamos por WhatsApp hasta la entrega.</p></div></aside>
+    </div>
   </section>;
+}
+
+function CatalogLoading() {
+  return <div className="catalog-loading"><p role="status">Buscando ese libro para ti…</p><div className="book-grid skeleton-grid" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <div className="skeleton-card" key={i}><div className="skeleton-cover" /><span /><span /><span /></div>)}</div></div>;
 }
 
 const shelves: { id: CatalogShelf; label: string; number: string; description: string }[] = [
@@ -126,7 +134,7 @@ const shelves: { id: CatalogShelf; label: string; number: string; description: s
 ];
 
 function SpecialistShelves({ selected, onSelect }: { selected: CatalogShelf; onSelect: (shelf: CatalogShelf) => void }) {
-  return <section className="specialist-shelves" aria-labelledby="shelves-title">
+  return <section data-reveal className="specialist-shelves" aria-labelledby="shelves-title">
     <div className="shelves-heading"><div><p className="eyebrow">El gabinete de los hallazgos</p><h2 id="shelves-title">Hay libros que merecen<br /><em>una segunda búsqueda.</em></h2></div><p>Una edición que recuerdas. Un título fuera de circulación. Un ejemplar para tu colección. Empieza por uno de nuestros estantes.</p></div>
     <div className="shelf-choices" role="group" aria-label="Estantes de la librería">{shelves.map(shelf => <button type="button" key={shelf.id} aria-pressed={selected === shelf.id} className={selected === shelf.id ? 'is-selected' : ''} onClick={() => onSelect(shelf.id)}><span className="shelf-number">{shelf.number}</span><span><strong>{shelf.label}</strong><small>{shelf.description}</small></span><span className="shelf-arrow" aria-hidden="true">↗</span></button>)}</div>
     <p className="shelves-note">Cada ejemplar tiene su historia. Confirmamos contigo la edición, el estado y la disponibilidad antes de la compra.</p>
@@ -134,7 +142,7 @@ function SpecialistShelves({ selected, onSelect }: { selected: CatalogShelf; onS
 }
 
 function HowItWorks() {
-  return <section className="how-it-works" id="como-funciona">
+  return <section data-reveal className="how-it-works" id="como-funciona">
     <div className="how-heading"><p className="eyebrow">No somos una librería de un solo estante</p><h2>Buscamos más lejos<br /><em>para acercarte tu libro.</em></h2><p>Fundada en 2021, nuestra librería ha encontrado más de 750 títulos. Los agotados, los raros y los que ya dabas por perdidos también merecen una búsqueda.</p></div>
     <div className="how-steps"><article><span>01</span><h3>Cuéntanos cuál buscas</h3><p>Escribe el título o el autor. Si no aparece en el catálogo, escríbenos: hacemos búsquedas personalizadas.</p></article><article><span>02</span><h3>Lo rastreamos por el mundo</h3><p>Consultamos distintas librerías y te confirmamos el ejemplar, su precio y la llegada estimada.</p></article><article><span>03</span><h3>Paga como te dé tranquilidad</h3><p>Puedes depositar en OXXO sin ingresar datos bancarios en esta página. Después seguimos tu pedido por WhatsApp.</p></article></div>
     <div className="oxxo-explainer" id="pago-oxxo"><span className="oxxo-mark">OXXO</span><div><h3>Un depósito, un comprobante y seguimos en contacto.</h3><p>En cada libro encontrarás «Pagar en OXXO»: abre tu ticket con el importe, la llegada estimada y los datos para depositar. No pedimos NIP, CVV ni contraseñas.</p></div><a href={contactLink('Hola, quisiera conocer cómo funciona la búsqueda de libros y el pago en OXXO.')} target="_blank" rel="noreferrer">Resolvemos tus dudas ↗</a></div>
@@ -149,6 +157,12 @@ function App() {
   const [checkoutError, setCheckoutError] = useState('');
   const [cartProblems, setCartProblems] = useState<Record<string, string>>({});
   const checkoutEpoch = useRef(0);
+  const [cartNotice, setCartNotice] = useState('');
+  useEffect(() => {
+    if (!cartNotice) return;
+    const timer = setTimeout(() => setCartNotice(''), 3500);
+    return () => clearTimeout(timer);
+  }, [cartNotice]);
   const [books, setBooks] = useState<Book[]>([]);
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [query, setQuery] = useState('');
@@ -246,7 +260,7 @@ function App() {
   const normalizedQuery = query.trim().toLocaleLowerCase('es-MX');
   const openBook = (id: string) => { location.hash = `/libro/${id}`; setCartOpen(false); setSelectedId(id); scrollTo({ top: 0, behavior: 'instant' }); };
   const openCart = () => { location.hash = '/carrito'; setSelectedId(null); setCartOpen(true); scrollTo({ top: 0, behavior: 'instant' }); };
-  const addToCart = (book: Book) => { setCart(previous => addCartBook(previous, book)); setCartProblems({}); openCart(); };
+  const addToCart = (book: Book) => { setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, book)); setCartProblems({}); openCart(); };
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
   const goHome = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => {
@@ -259,6 +273,15 @@ function App() {
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
   const searching = Boolean(query.trim());
   const pendingSearch = loading || query !== appliedQuery;
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
+    const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.remove('reveal-pending'); observer.unobserve(entry.target); } });
+    }, { threshold: .08, rootMargin: '0px 0px 60px 0px' });
+    elements.forEach(element => { if (element.getBoundingClientRect().top > innerHeight) { element.classList.add('reveal-pending'); observer.observe(element); } });
+    return () => { observer.disconnect(); elements.forEach(element => element.classList.remove('reveal-pending')); };
+  }, [selectedId, cartOpen, searching, loading]);
   const shelfTitle = shelves.find(item => item.id === shelf)!.label;
   const selectShelf = (next: CatalogShelf) => {
     setShelf(next); setPage(1);
@@ -268,7 +291,7 @@ function App() {
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
     <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} />
     {cartOpen ? <CartPage books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
-    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
+    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} books={books} onOpen={openBook} /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
         <aside className="theme-panel" aria-label="Temas del catálogo">
@@ -284,7 +307,6 @@ function App() {
           <div className="catalog-top"><div><p className="eyebrow">{searching ? 'Tu búsqueda, aquí mismo' : 'Un estante abierto al mundo'}</p><h2>{searching ? 'Los libros que encontramos' : shelfTitle}</h2></div><a className="catalog-help" href={contactLink(`Hola, busco un ejemplar de «${query || 'un libro difícil de encontrar'}». ¿Me ayudan a encontrarlo?`)} target="_blank" rel="noreferrer">¿No aparece? Lo buscamos para ti ↗</a></div>
           {!searching && <><div className="shelf-tabs" role="group" aria-label="Cambiar estante">{shelves.map(item => <button key={item.id} type="button" aria-pressed={shelf === item.id} onClick={() => selectShelf(item.id)}>{item.label}</button>)}</div>{shelf === 'first-editions' && <p className="edition-note">Primera edición indicada en la ficha. Sujeta a confirmación bibliográfica; no equivale necesariamente a la primera edición de la obra en todos los idiomas.</p>}</>}
           <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
-          {pendingSearch && <p className="status" role="status">Buscando ese libro para ti…</p>}
           <div className="catalog-controls">
           {searching && <label className="price-order" htmlFor="catalog-order">Ordenar por
             <select id="catalog-order" value={order} onChange={event => { setOrder(event.target.value as CatalogOrder); setPage(1); }}>
@@ -297,6 +319,7 @@ function App() {
             {refreshing ? 'Actualizando catálogo…' : 'Actualizar catálogo'}
           </button>
           </div>
+          {pendingSearch && <CatalogLoading />}
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map(book => <BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item => item.id === book.id)} />)}</div>}
@@ -309,6 +332,7 @@ function App() {
     </>}
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
     <footer>LBM <span>·</span> Libros que vuelven a encontrarte</footer>
+    {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {ticketBooks && <OxxoTicket books={ticketBooks} onClose={() => setTicketBooks(null)} />}
   </main>;
 }
@@ -357,10 +381,10 @@ function BookDetail({ book, onAdd, onBuy, checking, checkoutError, onOpen, catal
           <div><dt>ISBN</dt><dd>{book.isbn || 'No disponible'}</dd></div>
         </dl>
       </article>
-      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <>Comprar en <b>OXXO</b> <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<p className="payment-note payment-security">Paga en efectivo, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
+      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <>Comprar en <b>OXXO</b> <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<p className="payment-note payment-security">Paga en OXXO o por transferencia, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
     </section>
     <section className="purchase-steps"><p className="eyebrow">Con atención de principio a fin</p><div><p><b>01</b> Confirma el ejemplar y la entrega con nosotros.</p><p><b>02</b> Deposita en OXXO y envíanos tu comprobante.</p><p><b>03</b> Coordinamos el envío contigo por WhatsApp.</p></div></section>
-    {recommendations.length > 0 && <section className="book-recommendations" aria-labelledby="recommendations-title"><div className="recommendations-heading"><div><p className="eyebrow">Más libros por descubrir</p><h2 id="recommendations-title">Ofertas top para ti</h2></div><p>Una selección al azar de nuestro catálogo.</p></div><div className="book-grid">{recommendations.map(item => <BookCard key={item.id} book={item} onOpen={onOpen} onAdd={onAdd} inCart={cart.some(selected => selected.id === item.id)} />)}</div></section>}
+    {recommendations.length > 0 && <section className="book-recommendations" aria-labelledby="recommendations-title"><div className="recommendations-heading"><div><p className="eyebrow">Más libros por descubrir</p><h2 id="recommendations-title">Ofertas top para ti</h2></div><p>Más historias para tu próxima lectura.</p></div><div className="book-grid">{recommendations.map(item => <BookCard key={item.id} book={item} onOpen={onOpen} onAdd={onAdd} inCart={cart.some(selected => selected.id === item.id)} />)}</div></section>}
   </>;
 }
 

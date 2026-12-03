@@ -83,7 +83,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ticket-sheet source-frame" data-source={bookSource(books.length === 1 ? books[0].source : '').id}>
       <button type="button" className="ticket-close" aria-label="Cerrar instrucciones de pago" onClick={onClose}>×</button>
-      <header className="ticket-header"><div className="ticket-brand-line"><span className="oxxo-mark">OXXO</span><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">Depósito en efectivo · MXN</span></header>
+      <header className="ticket-header"><div className="ticket-brand-line"><span className="oxxo-mark">OXXO</span><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">OXXO o transferencia · MXN</span></header>
       <p className="ticket-item-count">{books.length} {books.length === 1 ? 'libro seleccionado' : 'libros seleccionados'} · 1 ejemplar por título</p>
       <div className="ticket-items">{books.map(item => <div className="ticket-line" key={item.id}>
         <TicketBookImage book={item} />
@@ -102,7 +102,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
           <div className="deposit-card-bottom"><span>Los libros de la buena memoria</span><button type="button" onClick={copyNumber}>Copiar número</button></div>
         </section>
         <p className="ticket-copy-status" role="status">{copied}</p>
-        <p className="ticket-instructions">Deposita en OXXO y envíanos la foto del comprobante por WhatsApp para continuar con tu envío.</p>
+        <p className="ticket-instructions">Paga en OXXO o por transferencia a la cuenta autorizada y envíanos tu comprobante por WhatsApp para continuar con tu envío.</p>
         <p className="ticket-commission">OXXO puede cobrar una comisión adicional en caja. Consúltala antes de pagar.</p>
       </> : <p className="ticket-pending">Primero te confirmaremos el precio total y el envío. Así podrás hacer tu depósito con el importe correcto.</p>}
       <div className="ticket-security"><span aria-hidden="true">✓</span><p><strong>Tus datos bancarios se quedan contigo.</strong> No te pedimos tu tarjeta, NIP, CVV ni contraseñas.</p></div>
