@@ -46,6 +46,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #8c9c
 [data-source="abebooks"]{--source-bg:#dfeeda;--source-border:#8eb27e;--source-ink:#395d30;--source-dot:#598946}
 [data-source="tobeiradeoza"]{--source-bg:#ebdef8;--source-border:#b095cc;--source-ink:#60407e;--source-dot:#8960ac}
 [data-source="mercadolibre"]{--source-bg:#dcecf9;--source-border:#8eb2cf;--source-ink:#335c7b;--source-dot:#5485ad}
+[data-source="gandhi"]{--source-bg:#f8dddd;--source-border:#cd9797;--source-ink:#7b3737;--source-dot:#b85c5c}
+[data-source="libreroenandanzas"]{--source-bg:#d8efea;--source-border:#86b8ac;--source-ink:#315f54;--source-dot:#4c9785}
 .book-card.source-frame{padding:10px;border:1px solid var(--source-border);border-radius:7px;background:var(--source-bg)}
 .book-card.source-frame .book-card-info>p{color:var(--source-ink)}.book-card.source-frame .book-cover{box-shadow:none}.book-card.source-frame .book-gallery{border-radius:3px;overflow:hidden}
 .is-searching .book-card.source-frame .book-cover{height:clamp(170px,calc(100dvh - 550px),290px)}

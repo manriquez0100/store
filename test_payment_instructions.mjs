@@ -57,4 +57,10 @@ for (const [input, id] of [['Amazon', 'amazon'], ['buscalibre.com.mx', 'buscalib
 }
 assert.equal(source.bookSource('https://www.abebooks.com/books-amazonas').id, 'abebooks');
 assert.equal(source.bookSource('https://example.test/amazon-book').id, 'other');
+for (const input of ['Gandhi', 'https://www.gandhi.com.mx/el-principito/p']) {
+  assert.equal(source.bookSource(input).id, 'gandhi');
+}
+for (const input of ['Librero en Andanzas', 'libreroenandanzas', 'https://libreroenandanzas.com/products/historia']) {
+  assert.equal(source.bookSource(input).id, 'libreroenandanzas');
+}
 console.log('OXXO ticket checks passed: exact cents, deposit number, arrival and unquoted shipping.');

@@ -21,7 +21,7 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   const width = 540, inset = 30, contentWidth = width - inset * 2;
   const operations: (() => void)[] = [];
   const source = bookSource(book.source).id;
-  const tones: Record<string, string> = { amazon: '#fff1b8', buscalibre: '#ffe0c9', abebooks: '#dfeeda', tobeiradeoza: '#ebdef8', mercadolibre: '#dcecf9' };
+  const tones: Record<string, string> = { amazon: '#fff1b8', buscalibre: '#ffe0c9', abebooks: '#dfeeda', tobeiradeoza: '#ebdef8', mercadolibre: '#dcecf9', gandhi: '#f8dddd', libreroenandanzas: '#d8efea' };
   function box(x: number, y: number, w: number, h: number, color: string) {
     operations.push(() => { context.fillStyle = color; context.fillRect(x, y, w, h); });
   }

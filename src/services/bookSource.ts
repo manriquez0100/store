@@ -9,5 +9,7 @@ export function bookSource(value?: string) {
   if (source.includes('abebooks')) return { id: 'abebooks', label: 'AbeBooks' };
   if (source.includes('tobeira') || source.includes('tobeire')) return { id: 'tobeiradeoza', label: 'Tobeira de Oza' };
   if (source.includes('mercadolibre')) return { id: 'mercadolibre', label: 'Mercado Libre' };
+  if (source.includes('gandhi')) return { id: 'gandhi', label: 'Gandhi' };
+  if (source.includes('libreroenandanzas')) return { id: 'libreroenandanzas', label: 'Librero en Andanzas' };
   return { id: 'other', label: 'Otras librerías' };
 }
