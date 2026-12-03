@@ -74,6 +74,20 @@ desplegar en Render. No necesitas crear un servicio Python público para la tien
 
 Validación local: `npm run build` y `node test_catalog_repository.mjs`.
 
+## Compartir un libro como tarjeta
+
+En el detalle, debajo de la portada, «Copiar tarjeta» prepara una imagen PNG para
+pegar en Messenger y «Descargar tarjeta» guarda la misma imagen. Incluye marca de
+la librería, portada, título, autor, precio en MXN, llegada y un extracto de hasta
+220 caracteres del resumen existente. Si la descripción está vacía o no disponible,
+se omite. No se genera texto con IA ni se muestran nombres de las plataformas.
+
+La imagen conserva el color de procedencia y avisa cuando el importe o envío es
+provisional. Usa una portada neutra si no se puede cargar la original y lo informa.
+Se genera en el navegador, sin escribir en Firebase ni enviar mensajes al cliente.
+La copia requiere permiso de portapapeles y un navegador compatible; la descarga
+PNG es la alternativa. Validación: `node test_book_card_image.mjs`.
+
 ## Compartir el ticket como imagen
 
 El ticket permite «Copiar ticket como imagen» para pegar un PNG en Messenger

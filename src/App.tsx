@@ -3,6 +3,7 @@ import { getCatalogPage, getCatalogBook, getCatalogRecommendations } from './ser
 import type { CatalogOrder, CatalogShelf } from './services/catalogRepository';
 import { CatalogReach } from './CatalogReach';
 import { OxxoTicket } from './OxxoTicket';
+import { BookShareCard } from './BookShareCard';
 import { CartPage } from './CartPage';
 import { useGuestCart } from './useGuestCart';
 import { addCartBook } from './services/guestCart';
@@ -342,7 +343,7 @@ function BookDetail({ book, onAdd, onBuy, checking, checkoutError, onOpen, catal
   const whatsappMessage = encodeURIComponent(`Hola, quiero comprar “${book.title}” por ${money(book.price)}.`);
   return <>
     <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
-      <div className="detail-cover"><BookGallery book={book} large /></div>
+      <div className="detail-cover"><BookGallery book={book} large /><BookShareCard book={book} /></div>
       <article className="detail-copy">
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>

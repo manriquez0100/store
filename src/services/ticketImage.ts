@@ -3,7 +3,7 @@ import { estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, pay
 
 export type TicketImage = { blob: Blob; missingCovers: number };
 
-function wrap(context: CanvasRenderingContext2D, text: string, width: number): string[] {
+export function wrap(context: CanvasRenderingContext2D, text: string, width: number): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of text.split(/\s+/)) {
@@ -19,7 +19,7 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number): s
   return lines.length ? lines : [''];
 }
 
-async function loadCover(url?: string): Promise<HTMLImageElement | null> {
+export async function loadCover(url?: string): Promise<HTMLImageElement | null> {
   if (!url || !/^https?:\/\//i.test(url)) return null;
   let objectUrl = '';
   try {
