@@ -42,19 +42,20 @@ export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void 
       </div>
       <dl className="ticket-totals"><div className="ticket-total"><dt>{amount ? 'Total a depositar' : 'Total con envío'}</dt><dd>{amount || 'Por confirmar'}</dd></div><div><dt>Llegada estimada</dt><dd>{estimatedArrival(book)}</dd></div></dl>
       {amount ? <>
-        <p className="ticket-before-pay">Antes de depositar, confirma con nosotros la disponibilidad y la entrega de este ejemplar.</p>
+        <p className="ticket-before-pay">Antes de pagar, confirma disponibilidad y entrega con nosotros.</p>
         <section className="deposit-card" aria-label="Datos bancarios para el depósito">
           <div className="deposit-card-top"><strong>{OXXO_BANK}</strong><span>Depósito en efectivo</span></div>
           <span className="deposit-chip" aria-hidden="true" />
           <p>Número para depósito</p><strong className="deposit-number">{OXXO_DEPOSIT_DISPLAY}</strong>
           <div className="deposit-cardholder"><span>Tarjetahabiente</span><strong>{OXXO_CARDHOLDER}</strong></div>
+          <p className="deposit-authorized"><strong>Esta es la única cuenta autorizada para recibir pagos.</strong> Evita fraudes: no deposites a otras cuentas ni entregues dinero a colaboradores.</p>
           <div className="deposit-card-bottom"><span>Los libros de la buena memoria</span><button type="button" onClick={copyNumber}>Copiar número</button></div>
         </section>
         <p className="ticket-copy-status" role="status">{copied}</p>
-        <p className="ticket-instructions">Puedes pagar en cualquier OXXO a esta cuenta. Una vez hecho el pago, puedes mandarnos un mensajito con la foto de tu comprobante y terminaremos el envío.</p>
+        <p className="ticket-instructions">Deposita en OXXO y envíanos la foto del comprobante por WhatsApp para continuar con tu envío.</p>
         <p className="ticket-commission">OXXO puede cobrar una comisión adicional en caja. Consúltala antes de pagar.</p>
       </> : <p className="ticket-pending">Primero te confirmaremos el precio total y el envío. Así podrás hacer tu depósito con el importe correcto.</p>}
-      <div className="ticket-security"><span aria-hidden="true">✓</span><p><strong>Tus datos bancarios se quedan contigo.</strong> No te pedimos tu tarjeta, NIP, CVV ni contraseñas. El depósito lo haces en OXXO y el seguimiento es por WhatsApp.</p></div>
+      <div className="ticket-security"><span aria-hidden="true">✓</span><p><strong>Tus datos bancarios se quedan contigo.</strong> No te pedimos tu tarjeta, NIP, CVV ni contraseñas.</p></div>
       <a className="ticket-whatsapp" href={contactLink(message)} target="_blank" rel="noreferrer">{amount ? 'Confirmar pedido / enviar comprobante' : 'Confirmar total por WhatsApp'} <span>↗</span></a>
       <div className="ticket-tools"><button type="button" onClick={() => window.print()}>Guardar o imprimir ticket</button><button type="button" onClick={onClose}>Volver al libro</button></div>
       <p className="ticket-footnote">Esta ficha contiene instrucciones de depósito. No acredita un pago ni confirma una reserva.</p>
