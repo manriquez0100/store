@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Book } from './types';
-import { contactLink, estimatedArrival, OXXO_BANK, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount } from './services/paymentInstructions';
+import { contactLink, estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount } from './services/paymentInstructions';
 import { bookSource } from './services/bookSource';
 
 export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void }) {
@@ -47,6 +47,7 @@ export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void 
           <div className="deposit-card-top"><strong>{OXXO_BANK}</strong><span>Depósito en efectivo</span></div>
           <span className="deposit-chip" aria-hidden="true" />
           <p>Número para depósito</p><strong className="deposit-number">{OXXO_DEPOSIT_DISPLAY}</strong>
+          <div className="deposit-cardholder"><span>Tarjetahabiente</span><strong>{OXXO_CARDHOLDER}</strong></div>
           <div className="deposit-card-bottom"><span>Los libros de la buena memoria</span><button type="button" onClick={copyNumber}>Copiar número</button></div>
         </section>
         <p className="ticket-copy-status" role="status">{copied}</p>
