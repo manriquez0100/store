@@ -66,7 +66,7 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
   function divider(top: number) { box(inset, top, contentWidth, 1, '#c7ceb4'); }
   text('LOS LIBROS DE LA BUENA MEMORIA', inset, y, 'bold 13px Arial', '#30452a', contentWidth, 18); y += 29;
   text('Tu ticket de pago', inset, y, '30px Georgia', '#263b22', contentWidth, 36); y += 42;
-  text(`OXXO · Depósito en efectivo · MXN · ${books.length} ${books.length === 1 ? 'libro' : 'libros'}`, inset, y, '11px Arial', '#72815d', contentWidth, 16); y += 28;
+  text(`OXXO o transferencia · MXN · ${books.length} ${books.length === 1 ? 'libro' : 'libros'}`, inset, y, '11px Arial', '#72815d', contentWidth, 16); y += 28;
   divider(y); y += 16;
   books.forEach((book, index) => {
     const top = y, imageX = inset, infoX = inset + 62;
@@ -103,7 +103,7 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
     cardY += text('Evita fraudes: no deposites a otras cuentas ni entregues dinero a colaboradores.', inset + 18, cardY, '11px Arial', '#e3eff8', contentWidth - 36, 16) + 18;
     operations.splice(panelIndex, 0, () => { context.fillStyle = '#103b6b'; context.beginPath(); context.roundRect(inset, top, contentWidth, cardY - top, 12); context.fill(); });
     y = cardY + 16;
-    y += text('Deposita en OXXO y envíanos la foto del comprobante por WhatsApp para continuar con tu envío.', inset, y, '12px Arial', '#4b6141', contentWidth, 18) + 8;
+    y += text('Puedes pagar en OXXO o por transferencia a esta cuenta autorizada. Envíanos tu comprobante por WhatsApp para continuar con tu envío.', inset, y, '12px Arial', '#4b6141', contentWidth, 18) + 8;
     y += text('OXXO puede cobrar una comisión adicional en caja.', inset, y, '10px Arial', '#7b836c', contentWidth, 15) + 14;
   } else y += text('Primero te confirmaremos el precio total y el envío. No deposites hasta tener el importe confirmado.', inset, y, '12px Arial', '#75613a', contentWidth, 18) + 16;
   y += text(`WhatsApp de la librería: +${WHATSAPP_NUMBER}`, inset, y, 'bold 13px Arial', '#2e4928', contentWidth, 19) + 10;
