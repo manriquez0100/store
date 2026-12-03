@@ -1,0 +1,37 @@
+import type { Book } from '../types';
+
+export const CART_KEY = `guest-cart-v1:${import.meta.env.VITE_FIREBASE_PROJECT_ID ?? 'local'}`;
+
+// Store only public catalog data. Prices in this snapshot are rechecked at checkout.
+export function cartBook(value: unknown): Book | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== 'string' || !raw.id || raw.id.includes('/') || typeof raw.title !== 'string' || !raw.title.trim()) return null;
+  const text = (key: string, fallback = '') => typeof raw[key] === 'string' ? (raw[key] as string) : fallback;
+  const number = (key: string, fallback = 0) => typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.max(0, raw[key] as number) : fallback;
+  return {
+    id: raw.id, title: raw.title, author: text('author', 'Autor no disponible'),
+    publisher: text('publisher'), price: number('price'), description: text('description'),
+    category: text('category'), format: text('format'), pages: number('pages'), isbn: text('isbn'),
+    stock: number('stock', 1), delivery: text('delivery'), coverTone: text('coverTone', 'midnight'),
+    imageUrl: /^https?:\/\//i.test(text('imageUrl')) ? text('imageUrl') : '', source: text('source'),
+    priceIncludesShipping: typeof raw.priceIncludesShipping === 'boolean' ? raw.priceIncludesShipping : undefined,
+  };
+}
+
+export function parseCart(raw: string | null): Book[] {
+  try {
+    const values: unknown = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(values)) return [];
+    const books = values.map(cartBook).filter((book): book is Book => !!book);
+    return [...new Map(books.map(book => [book.id, book])).values()];
+  } catch { return []; }
+}
+
+export function addCartBook(books: Book[], book: Book): Book[] {
+  const snapshot = cartBook(book);
+  if (!snapshot) return books;
+  return books.some(item => item.id === book.id)
+    ? books.map(item => item.id === book.id ? snapshot : item)
+    : [...books, snapshot];
+}

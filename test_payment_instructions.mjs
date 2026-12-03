@@ -39,6 +39,18 @@ const pending = renderToStaticMarkup(createElement(OxxoTicket, { book: { ...book
 assert.ok(pending.includes('Por confirmar'));
 assert.ok(!pending.includes('4152 3143 6077 6135'), 'do not instruct a deposit while shipping is unquoted');
 assert.ok(pending.includes('Confirmar total por WhatsApp'));
+const secondBook = { ...book, id: 'second-book', title: 'Al este del paraíso', price: 1390.02, stock: 1 };
+assert.equal(payment.paymentTotal([book, secondBook]), '$2,239.92');
+assert.equal(payment.paymentTotal([]), null);
+assert.equal(payment.paymentTotal([book, { ...secondBook, stock: 0 }]), null);
+const combined = renderToStaticMarkup(createElement(OxxoTicket, { books: [book, secondBook], onClose() {} }));
+assert.ok(combined.includes('El pájaro espino') && combined.includes('Al este del paraíso'));
+assert.equal((combined.match(/class="ticket-line"/g) || []).length, 2);
+assert.ok(combined.includes('$2,239.92'));
+assert.ok(combined.includes('Juan José Manrique Santos') && combined.includes('única cuenta autorizada'));
+const mixed = renderToStaticMarkup(createElement(OxxoTicket, { books: [book, { ...secondBook, priceIncludesShipping: false }], onClose() {} }));
+assert.ok(!mixed.includes('4152 3143 6077 6135'), 'one unquoted shipping cost blocks deposit instructions for the whole order');
+assert.ok(mixed.includes('Confirmar total por WhatsApp'));
 for (const [input, id] of [['Amazon', 'amazon'], ['buscalibre.com.mx', 'buscalibre'], ['AbeBooks', 'abebooks'], ['tobeiradeoza', 'tobeiradeoza'], ['tobeiredeoza', 'tobeiradeoza'], ['Mercado Libre', 'mercadolibre']]) {
   assert.equal(source.bookSource(input).id, id);
 }

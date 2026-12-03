@@ -20,6 +20,7 @@ const manifest = { schemaVersion: 1, total: 45, categories: ['Libros'], buckets:
 const prices = new Map(ids.map((id, index) => [id, index < 43 ? (45 - index) * 10 : 0]));
 ids.forEach((id, index) => { buckets[index < 23 ? 'a' : 'b'][id] = { title: `libro ${index}`, text: `libro ${index} educacion mexico`, category: 'Libros', price: prices.get(id) }; });
 let calls = [];
+let detailData = { title: 'Detalle', price: 200, stock: 1 };
 let stored = null;
 const storage = { getItem: () => stored, setItem: (key, value) => { stored = value; } };
 async function fetch(url, options) {
@@ -36,7 +37,7 @@ async function fetch(url, options) {
     assert.ok(selected.length <= 20);
     // Firestore IN queries need not return documents in the requested order.
     value = selected.slice().reverse().map(id => ({ document: { name: `books/${id}`, ...document({ title: id === 'new-book' ? 'El pájaro espino' : `Libro ${ids.indexOf(id)}`, price: prices.get(id) ?? 200 }) } }));
-  } else value = { name: `books/${url.split('/').at(-1)}`, ...document({ title: 'Detalle', price: 200 }) };
+  } else value = { name: `books/${url.split('/').at(-1)}`, ...document(detailData) };
   return { ok: true, json: async () => value };
 }
 function repository() {
@@ -134,3 +135,18 @@ const missingEdition = await repo.getCatalogPage(1, 'libro 44', 0, false, 'relev
 assert.equal(missingEdition.total, 0);
 assert.equal(missingEdition.books.length, 0);
 console.log('Specialist shelves passed: source filtering, explicit edition evidence, pagination and empty states.');
+const oldDetail = await repo.getCatalogBook('checkout-test');
+assert.equal(oldDetail.price, 200);
+detailData = { title: 'Detalle', price: 450.25, stock: 0 };
+assert.equal((await repo.getCatalogBook('checkout-test')).price, 200, 'ordinary details may use their short cache');
+const checkoutDetail = await repo.getCatalogBook('checkout-test', true);
+assert.equal(checkoutDetail.price, 450.25, 'checkout explicitly bypasses the book cache');
+assert.equal(checkoutDetail.stock, 0, 'zero stock must never become one available copy');
+detailData = { title: 'Detalle', price: 200, stock: 1 };
+const recommendationsRepo = repository();
+const beforeRecommendations = calls.length;
+const recommendations = await recommendationsRepo.getCatalogRecommendations(ids[0]);
+assert.equal(recommendations.length, 4);
+assert.ok(recommendations.every(book => book.id !== ids[0]));
+assert.equal(calls.length - beforeRecommendations, 4, 'recommendations read only four documents using the existing index');
+console.log('Checkout freshness, sold-out stock and four-document recommendations passed.');

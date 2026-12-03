@@ -55,7 +55,7 @@ function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
     pages: getNumber('pages') || getNumber('num_paginas'),
     isbn: getString('isbn'),
     searchTerms: fields.searchTerms?.arrayValue?.values?.map(value => value.stringValue ?? '') ?? [getString('textFromQuery')],
-    stock: getNumber('stock') || 1,
+    stock: fields.availability?.booleanValue === false ? 0 : fields.stock ? Math.max(0, getNumber('stock')) : 1,
     delivery: (() => {
       const raw = getString('delivery') || getString('tiempo_entrega') || '15 a 20 días háb.';
       // Transform "Envío rápido" to calculate arrival day from today (+7 days)
@@ -231,12 +231,25 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
   try { return await loading; } finally { inFlight.delete(key); }
 }
 
-export async function getCatalogBook(id: string): Promise<Book> {
+export async function getCatalogBook(id: string, refresh = false): Promise<Book> {
   const cached = bookCache.get(id);
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
   const book = source === 'mock' ? mockBooks.find(item => item.id === id)
     : mapFirestoreBook(await request(`${base}/${collection}/${encodeURIComponent(id)}`) as { name: string; fields: FirestoreValue });
   if (!book) throw new Error('No encontramos ese libro.');
   bookCache.set(book.id, { at: Date.now(), value: book });
   return book;
+}
+
+export async function getCatalogRecommendations(excludeId: string): Promise<Book[]> {
+  if (source === 'mock') return mockBooks.filter(book => book.id !== excludeId).sort(() => Math.random() - .5).slice(0, 4);
+  const index = await getDirectory(false);
+  const ids = Object.values(index.buckets).flatMap(entries => Object.keys(entries)).filter(id => id !== excludeId);
+  // A partial Fisher–Yates shuffle selects four titles without loading the catalog's book documents.
+  for (let i = 0; i < Math.min(4, ids.length); i++) {
+    const next = i + Math.floor(Math.random() * (ids.length - i));
+    [ids[i], ids[next]] = [ids[next], ids[i]];
+  }
+  const settled = await Promise.allSettled(ids.slice(0, 4).map(id => getCatalogBook(id)));
+  return settled.flatMap(item => item.status === 'fulfilled' && item.value.stock > 0 ? [item.value] : []);
 }

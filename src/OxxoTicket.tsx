@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Book } from './types';
-import { contactLink, estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount } from './services/paymentInstructions';
+import { contactLink, estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount, paymentTotal } from './services/paymentInstructions';
 import { bookSource } from './services/bookSource';
 
-export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void }) {
+export function TicketBookImage({ book }: { book: Book }) {
+  const [failed, setFailed] = useState(false);
+  return book.imageUrl && !failed ? <img src={book.imageUrl} alt={`Portada de ${book.title}`} onError={() => setFailed(true)} /> : <div className="ticket-cover-fallback" aria-hidden="true">LBM</div>;
+}
+
+export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Book; books?: Book[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState('');
-  const [imageFailed, setImageFailed] = useState(false);
-  const amount = paymentAmount(book);
+  const books = selectedBooks ?? (book ? [book] : []);
+  const amount = paymentTotal(books);
+  const summary = books.map((item, index) => `${index + 1}. «${item.title}» — ${paymentAmount(item) ?? 'Total con envío por confirmar'}`).join('\n');
   const message = amount
-    ? `Hola, quiero confirmar mi pedido de «${book.title}», por ${amount}, y compartir mi comprobante de OXXO.`
-    : `Hola, quiero confirmar disponibilidad, total con envío y llegada de «${book.title}» antes de pagar en OXXO.`;
+    ? `Hola, quiero confirmar mi pedido y compartir mi comprobante de OXXO:\n${summary}\nTotal: ${amount}.`
+    : `Hola, quiero confirmar disponibilidad, total con envío y llegada antes de pagar en OXXO:\n${summary}`;
 
   useEffect(() => {
     const element = dialog.current;
@@ -33,14 +39,16 @@ export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void 
   return <dialog ref={dialog} className="oxxo-dialog" aria-labelledby="ticket-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="ticket-sheet source-frame" data-source={bookSource(book.source).id}>
+    <div className="ticket-sheet source-frame" data-source={bookSource(books.length === 1 ? books[0].source : '').id}>
       <button type="button" className="ticket-close" aria-label="Cerrar instrucciones de pago" onClick={onClose}>×</button>
       <header className="ticket-header"><div className="ticket-brand-line"><span className="oxxo-mark">OXXO</span><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">Depósito en efectivo · MXN</span></header>
-      <div className="ticket-book">
-        {book.imageUrl && !imageFailed ? <img src={book.imageUrl} alt={`Portada de ${book.title}`} onError={() => setImageFailed(true)} /> : <div className="ticket-cover-fallback" aria-hidden="true">LBM</div>}
-        <div><p>El libro que encontramos para ti</p><h3>{book.title}</h3><span>{book.author}</span></div>
-      </div>
-      <dl className="ticket-totals"><div className="ticket-total"><dt>{amount ? 'Total a depositar' : 'Total con envío'}</dt><dd>{amount || 'Por confirmar'}</dd></div><div><dt>Llegada estimada</dt><dd>{estimatedArrival(book)}</dd></div></dl>
+      <p className="ticket-item-count">{books.length} {books.length === 1 ? 'libro seleccionado' : 'libros seleccionados'} · 1 ejemplar por título</p>
+      <div className="ticket-items">{books.map(item => <div className="ticket-line" key={item.id}>
+        <TicketBookImage book={item} />
+        <div className="ticket-line-info"><h3>{item.title}</h3><span>{item.author}</span><small>Llegada: {estimatedArrival(item)}</small></div>
+        <div className="ticket-line-price"><small>Subtotal</small><strong>{paymentAmount(item) || 'Por confirmar'}</strong></div>
+      </div>)}</div>
+      <dl className="ticket-totals"><div className="ticket-total"><dt>{amount ? 'Total a depositar' : 'Total con envío'}</dt><dd>{amount || 'Por confirmar'}</dd></div></dl>
       {amount ? <>
         <p className="ticket-before-pay">Antes de pagar, confirma disponibilidad y entrega con nosotros.</p>
         <section className="deposit-card" aria-label="Datos bancarios para el depósito">
@@ -57,7 +65,7 @@ export function OxxoTicket({ book, onClose }: { book: Book; onClose: () => void 
       </> : <p className="ticket-pending">Primero te confirmaremos el precio total y el envío. Así podrás hacer tu depósito con el importe correcto.</p>}
       <div className="ticket-security"><span aria-hidden="true">✓</span><p><strong>Tus datos bancarios se quedan contigo.</strong> No te pedimos tu tarjeta, NIP, CVV ni contraseñas.</p></div>
       <a className="ticket-whatsapp" href={contactLink(message)} target="_blank" rel="noreferrer">{amount ? 'Confirmar pedido / enviar comprobante' : 'Confirmar total por WhatsApp'} <span>↗</span></a>
-      <div className="ticket-tools"><button type="button" onClick={() => window.print()}>Guardar o imprimir ticket</button><button type="button" onClick={onClose}>Volver al libro</button></div>
+      <div className="ticket-tools"><button type="button" onClick={() => window.print()}>Guardar o imprimir ticket</button><button type="button" onClick={onClose}>Volver</button></div>
       <p className="ticket-footnote">Esta ficha contiene instrucciones de depósito. No acredita un pago ni confirma una reserva.</p>
     </div>
   </dialog>;

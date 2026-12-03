@@ -74,6 +74,33 @@ desplegar en Render. No necesitas crear un servicio Python público para la tien
 
 Validación local: `npm run build` y `node test_catalog_repository.mjs`.
 
+## Carrito de invitado y ticket de varios libros
+
+«Agregar al carrito» abre `#/carrito`. El carrito se guarda en `localStorage`, sin
+login ni escrituras en Firebase, y sincroniza cambios entre pestañas del mismo
+navegador. Conserva un ejemplar por ficha y permite quitar títulos. Si el navegador
+bloquea el almacenamiento, se avisa que el carrito solo durará en la página actual.
+Borrar los datos del navegador elimina esta selección; no se sincroniza con otros
+dispositivos ni reserva inventario.
+
+Al generar un ticket se consulta cada ficha seleccionada directamente en Firebase,
+sin usar la caché de precios y con hasta cuatro solicitudes simultáneas. Se actualizan
+los importes del carrito; una ficha que no se puede consultar o está agotada bloquea
+el ticket hasta revisarla. Si algún precio o envío está pendiente, el total queda por
+confirmar y no se muestran instrucciones bancarias de depósito.
+
+El ticket muestra una fila horizontal por título, con miniatura, llegada y subtotal,
+seguida del total con centavos. Conserva titular, cuenta autorizada y aviso antifraude.
+La compra directa en OXXO desde el detalle genera un ticket solo para ese libro;
+desde el carrito incluye toda la selección. Confirmación de pago y envío son manuales.
+
+«Ofertas top para ti» reutiliza hasta cuatro libros de la página consultada o elige
+cuatro al azar del índice público al entrar directamente a un detalle. No descarga
+todo el catálogo. No representa un descuento ni una recomendación personalizada.
+
+Validación: `node test_guest_cart.mjs`, `node test_payment_instructions.mjs`,
+`node test_catalog_repository.mjs` y `npm run build`.
+
 ## Búsqueda y pago en OXXO
 
 La cabecera comparte el buscador entre catálogo y detalle. Al escribir, la
