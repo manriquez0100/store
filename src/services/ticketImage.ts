@@ -1,0 +1,119 @@
+import type { Book } from '../types';
+import { estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, paymentAmount, paymentTotal, WHATSAPP_NUMBER } from './paymentInstructions';
+
+export type TicketImage = { blob: Blob; missingCovers: number };
+
+function wrap(context: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    if (line && context.measureText(`${line} ${word}`).width > width) { lines.push(line); line = ''; }
+    if (context.measureText(word).width > width) {
+      for (const character of word) {
+        if (line && context.measureText(line + character).width > width) { lines.push(line); line = ''; }
+        line += character;
+      }
+    } else line += (line ? ' ' : '') + word;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [''];
+}
+
+async function loadCover(url?: string): Promise<HTMLImageElement | null> {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  let objectUrl = '';
+  try {
+    // CORS-approved bytes keep the canvas exportable. No external proxy is used.
+    const response = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.type.startsWith('image/')) return null;
+    objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.src = objectUrl;
+    await img.decode();
+    return img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null;
+  } catch { return null; }
+  finally { if (objectUrl) URL.revokeObjectURL(objectUrl); }
+}
+
+export async function createTicketImage(books: Book[]): Promise<TicketImage> {
+  if (!books.length) throw new Error('Agrega un libro antes de exportar el ticket.');
+  await document.fonts.ready;
+  const covers: (HTMLImageElement | null)[] = [];
+  for (let i = 0; i < books.length; i += 4) covers.push(...await Promise.all(books.slice(i, i + 4).map(book => loadCover(book.imageUrl))));
+  const canvas = document.createElement('canvas');
+  const renderer = canvas.getContext('2d');
+  if (!renderer) throw new Error('No se pudo generar la imagen en este navegador.');
+  const context: CanvasRenderingContext2D = renderer;
+  const width = 560, inset = 28, contentWidth = width - inset * 2;
+  const amount = paymentTotal(books);
+  type Operation = () => void;
+  const operations: Operation[] = [];
+  let y = 28;
+  function text(value: string, x: number, top: number, font: string, color: string, maxWidth: number, lineHeight: number) {
+    context.font = font;
+    const lines = wrap(context, value, maxWidth);
+    operations.push(() => {
+      context.font = font; context.fillStyle = color; context.textBaseline = 'top';
+      lines.forEach((line, i) => context.fillText(line, x, top + i * lineHeight));
+    });
+    return lines.length * lineHeight;
+  }
+  function box(x: number, top: number, w: number, h: number, color: string, radius = 0) {
+    operations.push(() => { context.fillStyle = color; context.beginPath(); context.roundRect(x, top, w, h, radius); context.fill(); });
+  }
+  function divider(top: number) { box(inset, top, contentWidth, 1, '#c7ceb4'); }
+  text('LOS LIBROS DE LA BUENA MEMORIA', inset, y, 'bold 13px Arial', '#30452a', contentWidth, 18); y += 29;
+  text('Tu ticket de pago', inset, y, '30px Georgia', '#263b22', contentWidth, 36); y += 42;
+  text(`OXXO · Depósito en efectivo · MXN · ${books.length} ${books.length === 1 ? 'libro' : 'libros'}`, inset, y, '11px Arial', '#72815d', contentWidth, 16); y += 28;
+  divider(y); y += 16;
+  books.forEach((book, index) => {
+    const top = y, imageX = inset, infoX = inset + 62;
+    const titleHeight = text(book.title, infoX, top, '18px Georgia', '#263b22', 304, 23);
+    const authorHeight = text(book.author, infoX, top + titleHeight + 5, '11px Arial', '#6b7c56', 304, 15);
+    const deliveryHeight = text(`Llegada: ${estimatedArrival(book)}`, infoX, top + titleHeight + authorHeight + 11, '10px Arial', '#72815d', 304, 14);
+    text('Subtotal', 410, top, '10px Arial', '#7a8869', 122, 14);
+    const priceHeight = text(paymentAmount(book) || 'Por confirmar', 410, top + 20, 'bold 12px Arial', '#536742', 122, 16);
+    box(imageX, top, 48, 68, '#e8e5d8', 2);
+    const image = covers[index];
+    if (image) operations.push(() => {
+      const scale = Math.min(48 / image.naturalWidth, 68 / image.naturalHeight);
+      const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+      context.drawImage(image, imageX + (48 - w) / 2, top + (68 - h) / 2, w, h);
+    });
+    else text('LBM', imageX + 8, top + 25, '12px Georgia', '#6b7c56', 35, 16);
+    y += Math.max(68, titleHeight + authorHeight + deliveryHeight + 11, priceHeight + 20) + 16;
+    divider(y); y += 16;
+  });
+  text(amount ? 'Total a depositar' : 'Total con envío', inset, y + 6, 'bold 13px Arial', '#334a2a', 220, 18);
+  y += Math.max(40, text(amount || 'Por confirmar', 270, y, '30px Georgia', '#263b22', 262, 36)) + 14;
+  if (amount) {
+    y += text('Antes de pagar, confirma disponibilidad y entrega con nosotros.', inset, y, '11px Arial', '#61764c', contentWidth, 16) + 17;
+    const top = y;
+    // Reserve the bank panel before its text so every row renders on top.
+    const panelIndex = operations.length;
+    let cardY = top + 18;
+    text(OXXO_BANK, inset + 18, cardY, 'bold 15px Arial', '#ffffff', contentWidth - 36, 20); cardY += 34;
+    text('NÚMERO PARA DEPÓSITO', inset + 18, cardY, '10px Arial', '#bed4e8', contentWidth - 36, 15); cardY += 21;
+    text(OXXO_DEPOSIT_DISPLAY, inset + 18, cardY, 'bold 25px monospace', '#ffffff', contentWidth - 36, 32); cardY += 42;
+    text('TARJETAHABIENTE', inset + 18, cardY, '10px Arial', '#bed4e8', contentWidth - 36, 15); cardY += 20;
+    cardY += text(OXXO_CARDHOLDER, inset + 18, cardY, 'bold 14px Arial', '#ffffff', contentWidth - 36, 19) + 15;
+    cardY += text('Esta es la única cuenta autorizada para recibir pagos.', inset + 18, cardY, 'bold 12px Arial', '#ffffff', contentWidth - 36, 17) + 5;
+    cardY += text('Evita fraudes: no deposites a otras cuentas ni entregues dinero a colaboradores.', inset + 18, cardY, '11px Arial', '#e3eff8', contentWidth - 36, 16) + 18;
+    operations.splice(panelIndex, 0, () => { context.fillStyle = '#103b6b'; context.beginPath(); context.roundRect(inset, top, contentWidth, cardY - top, 12); context.fill(); });
+    y = cardY + 16;
+    y += text('Deposita en OXXO y envíanos la foto del comprobante por WhatsApp para continuar con tu envío.', inset, y, '12px Arial', '#4b6141', contentWidth, 18) + 8;
+    y += text('OXXO puede cobrar una comisión adicional en caja.', inset, y, '10px Arial', '#7b836c', contentWidth, 15) + 14;
+  } else y += text('Primero te confirmaremos el precio total y el envío. No deposites hasta tener el importe confirmado.', inset, y, '12px Arial', '#75613a', contentWidth, 18) + 16;
+  y += text(`WhatsApp de la librería: +${WHATSAPP_NUMBER}`, inset, y, 'bold 13px Arial', '#2e4928', contentWidth, 19) + 10;
+  y += text('No te pedimos tu tarjeta, NIP, CVV ni contraseñas.', inset, y, '10px Arial', '#6b7c56', contentWidth, 15) + 12;
+  y += text('Instrucciones de depósito. No acredita un pago ni confirma una reserva.', inset, y, '10px Arial', '#7e886d', contentWidth, 15) + 24;
+  // Bound canvas dimensions/area on mobile while preserving the complete ticket.
+  const scale = Math.min(2, 16000 / y, Math.sqrt(12_000_000 / (width * y)));
+  canvas.width = Math.ceil(width * scale); canvas.height = Math.ceil(y * scale);
+  context.scale(scale, scale); context.fillStyle = '#fcf8eb'; context.fillRect(0, 0, width, y);
+  operations.forEach(operation => operation());
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('No se pudo crear el PNG.')), 'image/png'));
+  return { blob, missingCovers: covers.filter((cover, index) => !cover && !!books[index].imageUrl).length };
+}

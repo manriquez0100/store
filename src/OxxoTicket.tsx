@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Book } from './types';
 import { contactLink, estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount, paymentTotal } from './services/paymentInstructions';
 import { bookSource } from './services/bookSource';
+import { createTicketImage } from './services/ticketImage';
+import type { TicketImage } from './services/ticketImage';
 
 export function TicketBookImage({ book }: { book: Book }) {
   const [failed, setFailed] = useState(false);
@@ -11,6 +13,9 @@ export function TicketBookImage({ book }: { book: Book }) {
 export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Book; books?: Book[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState('');
+  const [exporting, setExporting] = useState('');
+  const [imageStatus, setImageStatus] = useState('');
+  const imageTask = useRef<{ key: string; promise: Promise<TicketImage> } | null>(null);
   const books = selectedBooks ?? (book ? [book] : []);
   const amount = paymentTotal(books);
   const summary = books.map((item, index) => `${index + 1}. «${item.title}» — ${paymentAmount(item) ?? 'Total con envío por confirmar'}`).join('\n');
@@ -34,6 +39,43 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
   async function copyNumber() {
     try { await navigator.clipboard.writeText(OXXO_DEPOSIT_NUMBER); setCopied('Número copiado'); }
     catch { setCopied('Selecciona el número para copiarlo.'); }
+  }
+
+  function getImage() {
+    const key = JSON.stringify(books);
+    if (!imageTask.current || imageTask.current.key !== key) {
+      const promise = createTicketImage(books);
+      imageTask.current = { key, promise };
+      promise.catch(() => { if (imageTask.current?.promise === promise) imageTask.current = null; });
+    }
+    return imageTask.current.promise;
+  }
+
+  async function exportImage(action: 'copy' | 'download') {
+    if (exporting) return;
+    setExporting(action); setImageStatus('Preparando la imagen del ticket…');
+    try {
+      if (action === 'copy') {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+          setImageStatus('Este navegador no permite copiar imágenes. Usa «Descargar PNG» y adjunta la imagen en Messenger.');
+          return;
+        }
+        // Start clipboard.write inside the click gesture; Safari can then await the PNG.
+        const pending = getImage();
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pending.then(result => result.blob) })]);
+        const result = await pending;
+        setImageStatus(`Imagen copiada. Pégala en Messenger con Ctrl+V.${result.missingCovers ? ' Algunas portadas no pudieron cargarse; los datos del ticket están completos.' : ''}`);
+      } else {
+        const result = await getImage();
+        const url = URL.createObjectURL(result.blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = `ticket-libreria-${Date.now()}.png`; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setImageStatus(`Imagen descargada. Puedes adjuntarla en Messenger.${result.missingCovers ? ' Algunas portadas no pudieron cargarse; los datos del ticket están completos.' : ''}`);
+      }
+    } catch {
+      setImageStatus(action === 'copy' ? 'No se pudo copiar la imagen. Permite el acceso al portapapeles o usa «Descargar PNG».' : 'No se pudo generar la imagen. Reintenta en unos momentos.');
+    } finally { setExporting(''); }
   }
 
   return <dialog ref={dialog} className="oxxo-dialog" aria-labelledby="ticket-title"
@@ -65,6 +107,8 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
       </> : <p className="ticket-pending">Primero te confirmaremos el precio total y el envío. Así podrás hacer tu depósito con el importe correcto.</p>}
       <div className="ticket-security"><span aria-hidden="true">✓</span><p><strong>Tus datos bancarios se quedan contigo.</strong> No te pedimos tu tarjeta, NIP, CVV ni contraseñas.</p></div>
       <a className="ticket-whatsapp" href={contactLink(message)} target="_blank" rel="noreferrer">{amount ? 'Confirmar pedido / enviar comprobante' : 'Confirmar total por WhatsApp'} <span>↗</span></a>
+      <div className="ticket-image-tools"><button type="button" disabled={!!exporting} onClick={() => exportImage('copy')}>{exporting === 'copy' ? 'Copiando imagen…' : 'Copiar ticket como imagen'}</button><button type="button" disabled={!!exporting} onClick={() => exportImage('download')}>{exporting === 'download' ? 'Preparando PNG…' : 'Descargar PNG'}</button></div>
+      <p className="ticket-image-status" role="status">{imageStatus}</p>
       <div className="ticket-tools"><button type="button" onClick={() => window.print()}>Guardar o imprimir ticket</button><button type="button" onClick={onClose}>Volver</button></div>
       <p className="ticket-footnote">Esta ficha contiene instrucciones de depósito. No acredita un pago ni confirma una reserva.</p>
     </div>

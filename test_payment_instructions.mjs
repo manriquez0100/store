@@ -17,7 +17,8 @@ function load(file, dependencies = {}) {
 }
 const payment = load('./src/services/paymentInstructions.ts');
 const source = load('./src/services/bookSource.ts');
-const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source });
+const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment });
+const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage });
 const book = { id: 'test-book', title: 'El pájaro espino', author: 'Colleen McCullough', price: 849.9,
   delivery: '10 a 14 días hábiles', imageUrl: 'https://example.test/book.jpg' };
 assert.equal(payment.OXXO_DEPOSIT_NUMBER, '4152314360776135');

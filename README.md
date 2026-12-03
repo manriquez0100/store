@@ -74,6 +74,22 @@ desplegar en Render. No necesitas crear un servicio Python público para la tien
 
 Validación local: `npm run build` y `node test_catalog_repository.mjs`.
 
+## Compartir el ticket como imagen
+
+El ticket permite «Copiar ticket como imagen» para pegar un PNG en Messenger
+con Ctrl+V y «Descargar PNG» como alternativa. La copia requiere un navegador
+compatible, HTTPS (o localhost) y permiso para el portapapeles. No envía mensajes
+automáticamente. La imagen se genera localmente, sin escrituras en Firebase ni
+servicios de captura externos, e incluye todos los títulos, subtotales, total,
+cuenta autorizada, titular y aviso antifraude. No incluye los botones de la web.
+
+Las portadas se obtienen solo cuando su proveedor permite CORS; si alguna falla,
+se usa una miniatura neutra y se avisa, manteniendo completos los datos del pedido.
+Si el total está pendiente de confirmar, tampoco se exportan datos de depósito.
+La imagen se reutiliza entre copiar y descargar mientras el ticket no cambie.
+
+Validación de exportación: `node test_ticket_image.mjs`.
+
 ## Carrito de invitado y ticket de varios libros
 
 «Agregar al carrito» abre `#/carrito`. El carrito se guarda en `localStorage`, sin
