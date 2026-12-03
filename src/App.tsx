@@ -9,7 +9,6 @@ import type { Book } from './types';
 
 const BOOKS_PER_PAGE = 20;
 const PAGE_BUTTONS = 10;
-const paypalPaymentUrl = import.meta.env.VITE_PAYPAL_PAYMENT_URL ?? 'https://www.paypal.com/';
 
 function selectedBookId() {
   return location.hash.startsWith('#/libro/') ? location.hash.slice('#/libro/'.length) || null : null;
@@ -301,7 +300,7 @@ function BookDetail({ book }: { book: Book }) {
           <div><dt>ISBN</dt><dd>{book.isbn || 'No disponible'}</dd></div>
         </dl>
       </article>
-      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="oxxo-button purchase-oxxo" onClick={() => setShowTicket(true)}>Pagar en <b>OXXO</b> <span>→</span></button><p className="payment-note payment-security">Paga en efectivo, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a><div className="divider"><span>También puedes</span></div><a className="paypal-button" href={paypalPaymentUrl} target="_blank" rel="noreferrer">Pagar con <b>PayPal</b></a></aside>
+      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="oxxo-button purchase-oxxo" onClick={() => setShowTicket(true)}>Pagar en <b>OXXO</b> <span>→</span></button><p className="payment-note payment-security">Paga en efectivo, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
     </section>
     <section className="purchase-steps"><p className="eyebrow">Con atención de principio a fin</p><div><p><b>01</b> Confirma el ejemplar y la entrega con nosotros.</p><p><b>02</b> Deposita en OXXO y envíanos tu comprobante.</p><p><b>03</b> Coordinamos el envío contigo por WhatsApp.</p></div></section>
     {showTicket && <OxxoTicket book={book} onClose={() => setShowTicket(false)} />}

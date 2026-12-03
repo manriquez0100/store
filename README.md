@@ -1,6 +1,6 @@
 # La Página Siguiente
 
-Tienda React para una librería: catálogo, buscador, detalle de producto y opciones de compra por PayPal u OXXO.
+Tienda React para una librería: catálogo, buscador, detalle de producto y pago en OXXO y seguimiento por WhatsApp.
 
 ## Ejecutar
 
@@ -14,7 +14,7 @@ La aplicación quedará disponible en `http://localhost:5174`.
 ## Pagos
 
 1. Copie `.env.example` a `.env`.
-2. Establezca `VITE_PAYPAL_PAYMENT_URL` con el enlace de pago seguro de la cuenta comercial de PayPal. El frontend no contiene ni debe contener claves secretas, datos bancarios ni lógica de cobro.
+2. Configure los datos del depósito OXXO y el contacto de WhatsApp en `src/services/paymentInstructions.ts`. La confirmación del pago se realiza manualmente.
 3. El pago por depósito en OXXO muestra las instrucciones y abre WhatsApp en el número configurado (`477 137 6775`) para que el cliente envíe su comprobante manualmente.
 
 ## Firebase / Firestore
