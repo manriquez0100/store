@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /books/{book} { allow read: if true; }
+    match /catalog_public_index/{bucket} { allow read: if true; }
+    match /solicitudes_busqueda/{owner} {
+      function owns() { return request.auth != null && request.auth.uid == owner; }
+      function newRequest() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['ownerId', 'requestId', 'query', 'status', 'whatsapp', 'whatsappConsent', 'cancelRequested', 'requestCount', 'quotaAt', 'createdAt', 'updatedAt'])
+          && d.ownerId == owner && d.requestId is string && d.requestId.matches('^[a-f0-9-]{36}$')
+          && d.query is string && d.query.size() >= 3 && d.query.size() <= 200
+          && d.status == 'pendiente' && d.cancelRequested == false
+          && d.whatsapp is string && (d.whatsapp == '' || d.whatsapp.matches('^[+][0-9]{10,15}$'))
+          && d.whatsappConsent == (d.whatsapp != '')
+          && d.createdAt == request.time && d.updatedAt == request.time
+          && d.requestCount is int && d.requestCount >= 1 && d.requestCount <= 5;
+      }
+      allow get: if owns();
+      allow create: if owns() && newRequest() && request.resource.data.requestCount == 1 && request.resource.data.quotaAt == request.time;
+      allow update: if owns() && (
+        (resource.data.status in ['pendiente', 'iniciando', 'en_proceso']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelRequested', 'updatedAt'])
+          && request.resource.data.cancelRequested == true && request.resource.data.updatedAt == request.time)
+        || (resource.data.status in ['terminado', 'cancelado', 'error'] && newRequest()
+          && request.resource.data.requestId != resource.data.requestId
+          && request.time >= resource.data.createdAt + duration.value(60, 's')
+          && ((request.time < resource.data.quotaAt + duration.value(24, 'h')
+            && request.resource.data.quotaAt == resource.data.quotaAt
+            && request.resource.data.requestCount == resource.data.requestCount + 1)
+          || (request.time >= resource.data.quotaAt + duration.value(24, 'h')
+            && request.resource.data.quotaAt == request.time && request.resource.data.requestCount == 1)))
+      );
+    }
+    // All other collections (including shared search cache) are server-only.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

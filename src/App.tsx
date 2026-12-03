@@ -11,9 +11,11 @@ import { refreshCheckoutBooks } from './services/checkout';
 import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
 import { bookSource } from './services/bookSource';
 import type { Book } from './types';
+import { DeepSearchPanel } from './DeepSearchPanel';
 
 const BOOKS_PER_PAGE = 20;
 const PAGE_BUTTONS = 10;
+const initialQuery = new URLSearchParams(location.search).get('buscar')?.slice(0, 200) || '';
 
 function selectedBookId() {
   return location.hash.startsWith('#/libro/') ? location.hash.slice('#/libro/'.length) || null : null;
@@ -165,7 +167,7 @@ function App() {
   }, [cartNotice]);
   const [books, setBooks] = useState<Book[]>([]);
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [selectedId, setSelectedId] = useState<string | null>(selectedBookId);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [page, setPage] = useState(1);
@@ -177,7 +179,7 @@ function App() {
   const [total, setTotal] = useState(0);
   const [categories, setCategories] = useState<string[]>([]);
   const [detailBook, setDetailBook] = useState<Book | null>(null);
-  const [appliedQuery, setAppliedQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
 
@@ -320,6 +322,7 @@ function App() {
           </button>
           </div>
           {pendingSearch && <CatalogLoading />}
+          <DeepSearchPanel query={query} onResults={value => { setQuery(value); setAppliedQuery(value); setPage(1); refreshCatalog(); }} />
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map(book => <BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item => item.id === book.id)} />)}</div>}
