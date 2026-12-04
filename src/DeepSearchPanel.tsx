@@ -5,6 +5,46 @@ import './deepSearch.css';
 
 const labels = { pendiente: 'Pendiente', iniciando: 'Iniciando', en_proceso: 'En proceso', cancelado: 'Cancelado', terminado: 'Terminado', error: 'Requiere un reintento' };
 const active = (row: DeepRequest | null) => !!row && ['pendiente', 'iniciando', 'en_proceso'].includes(row.status);
+const places = [
+  ['Ciudad de México', 'Ciudad de México', 'México'],
+  ['Madrid', 'Comunidad de Madrid', 'España'],
+  ['Buenos Aires', 'Ciudad Autónoma', 'Argentina'],
+  ['Nueva York', 'Estado de Nueva York', 'Estados Unidos'],
+  ['A Coruña', 'Galicia', 'España'],
+];
+
+export function DeepSearchProgress({ row }: { row: DeepRequest }) {
+  const progress = Math.min(100, Math.max(0, Number.isFinite(row.progress) ? row.progress! : 0));
+  const searching = ['iniciando', 'en_proceso'].includes(row.status) && !row.cancelRequested;
+  const waiting = row.status === 'pendiente';
+  const message = row.cancelRequested && active(row)
+    ? 'Cancelación solicitada. Esperando la confirmación del servicio.'
+    : waiting ? 'Solicitud guardada. Comenzaremos cuando nuestro servicio esté disponible.'
+      : row.status === 'en_proceso' ? 'Buscando alrededor del mundo.'
+        : row.message || 'Preparando tu búsqueda.';
+  return <div className={`deep-search-progress${searching ? ' is-searching' : ''}`}>
+    <div className="deep-progress-heading" role="status" aria-live="polite" aria-atomic="true">
+      <div><span className="deep-status-label">{labels[row.status]}</span><strong>{row.query}</strong></div>
+      <span className="deep-progress-number">{progress}<small>%</small><span>del recorrido revisado</span></span>
+    </div>
+    <div className="deep-progress-track" role="progressbar" aria-label="Avance de la búsqueda" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-valuetext={`${progress}% del recorrido revisado`}>
+      <span className="deep-progress-fill" style={{ width: `${progress}%` }} />
+    </div>
+    <ol className="deep-progress-steps" aria-label="Etapas de la búsqueda">
+      <li className="is-reached">Solicitud guardada</li>
+      <li className={!waiting ? 'is-reached' : ''}>Exploración</li>
+      <li className={row.status === 'terminado' ? 'is-reached' : ''}>Resultados</li>
+    </ol>
+    <p className="deep-progress-message" role="status">{message}</p>
+    {searching && <div className="deep-world-journey" aria-hidden="true">
+      <div className="deep-world-mark"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="19" /><ellipse cx="24" cy="24" rx="9" ry="19" /><path d="M5 24h38M9 13h30M9 35h30" /></svg><span /></div>
+      <div className="deep-journey-content"><span className="deep-journey-caption">El mundo de los libros</span>
+        <div className="deep-places-window"><div className="deep-places-reel">{[...places, places[0]].map(([city, region, country], index) => <div className="deep-place" key={`${city}-${index}`}><strong>{city}</strong><span>{region} <i>·</i> {country}</span></div>)}</div></div>
+      </div>
+      <span className="deep-journey-dots"><i /><i /><i /></span>
+    </div>}
+  </div>;
+}
 
 export function DeepSearchPanel({ query, onResults }: { query: string; onResults: (query: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -52,7 +92,7 @@ export function DeepSearchPanel({ query, onResults }: { query: string; onResults
       <p>El aviso por WhatsApp lo prepara personalmente la librería. No es inmediato ni se envía automáticamente.</p>
       <button className="primary-link" disabled={busy}>{busy ? 'Guardando solicitud…' : 'Solicitar búsqueda'}</button>
     </form>}
-    {row && <div className="deep-search-state" role="status"><div><strong>{labels[row.status]} · {row.query}</strong><span>{Math.min(100, Math.max(0, row.progress || 0))}% de las librerías revisadas</span></div>{active(row) && <progress value={row.progress || 0} max={100} aria-label="Librerías revisadas" />}<p>{row.status === 'pendiente' ? 'Solicitud guardada. Comenzaremos cuando nuestro servicio esté disponible.' : row.status === 'en_proceso' ? 'Buscando alrededor del mundo.' : row.message || 'Preparando tu búsqueda.'}</p>{Object.keys((row as DeepRequest & { failures?: object }).failures || {}).length > 0 && <p>Algunas librerías no pudieron consultarse. Los resultados pueden ser parciales.</p>}{active(row) && <button type="button" disabled={busy || row.cancelRequested} onClick={async () => { setBusy(true); setError(''); try { await cancelDeepRequest(); setRow(current => current ? { ...current, cancelRequested: true } : current); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } }}>{row.cancelRequested ? 'Cancelación solicitada' : 'Cancelar búsqueda'}</button>}{row.status === 'terminado' && <button type="button" className="primary-link" onClick={() => onResultsRef.current(row.query)}>Ver resultados actualizados →</button>}
+    {row && <div className="deep-search-state"><DeepSearchProgress row={row} />{Object.keys(row.failures || {}).length > 0 && <p>Algunas librerías no pudieron consultarse. Los resultados pueden ser parciales.</p>}{active(row) && <button type="button" disabled={busy || row.cancelRequested} onClick={async () => { setBusy(true); setError(''); try { await cancelDeepRequest(); setRow(current => current ? { ...current, cancelRequested: true } : current); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } }}>{row.cancelRequested ? 'Cancelación solicitada' : 'Cancelar búsqueda'}</button>}{row.status === 'terminado' && <button type="button" className="primary-link" onClick={() => onResultsRef.current(row.query)}>Ver resultados actualizados →</button>}
       <small>{storageWarning ? 'El navegador no permite guardar tu sesión. Mantén esta página abierta para conservar el acceso al avance.' : 'Puedes cerrar la página y volver desde este mismo navegador: conservaremos tu solicitud mientras no borres sus datos.'}{row.whatsappConsent ? ' También autorizaste un aviso manual por WhatsApp.' : ''}</small>
     </div>}
     {error && <p className="deep-error" role="alert">{error}</p>}
