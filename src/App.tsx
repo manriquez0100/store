@@ -13,6 +13,8 @@ import { bookSource } from './services/bookSource';
 import type { Book } from './types';
 import { DeepSearchPanel } from './DeepSearchPanel';
 import { MercadoPagoCheckout } from './MercadoPagoCheckout';
+import { OrderTracking } from './OrderTracking';
+const selectionSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
 
 const BOOKS_PER_PAGE = 20;
 const PAGE_BUTTONS = 10;
@@ -92,10 +94,10 @@ function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: st
   </article>;
 }
 
-function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack, cartCount, onCart }: {
+function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack, cartCount, onCart, onTracking }: {
   query: string; onChange: (value: string) => void; onSearch: () => void;
   onHome: () => void; onHow: () => void; onBack?: () => void;
-  cartCount: number; onCart: () => void;
+  cartCount: number; onCart: () => void; onTracking: () => void;
 }) {
   return <header className="site-header store-header">
     <div className="header-row"><button className="brand" onClick={onHome} aria-label="Ir al inicio"><span>LBM</span><b>Los libros de<br />la buena memoria</b></button>
@@ -107,13 +109,13 @@ function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack, cartCou
       {query && <button type="button" className="clear-search" aria-label="Borrar búsqueda" onClick={() => onChange('')}>×</button>}
       <button type="submit" className="search-submit">Buscar <span aria-hidden="true">→</span></button>
     </form>
-    <p className="search-reassurance"><span className="search-world">Libros de todo el mundo · </span><strong>OXXO o transferencia · Sin ingresar tus datos bancarios</strong></p>
+    <p className="search-reassurance"><span className="search-world">Libros de todo el mundo · </span><strong>OXXO o transferencia · Sin ingresar tus datos bancarios</strong><button type="button" className="header-tracking" onClick={onTracking}>Consultar avance de mi pedido →</button></p>
   </header>;
 }
 
 function ServiceIntro({ onHow, catalogTotal, books, onOpen }: { onHow: () => void; catalogTotal: number | null; books: Book[]; onOpen: (id: string) => void }) {
   return <section className="hero service-hero" aria-label="Una librería para los libros difíciles de encontrar">
-    <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Encontramos el libro que no has encontrado y lo llevamos a la puerta de tu casa.</strong> Libros raros, descatalogados y ediciones singulares. Una búsqueda personal, en librerías de todo el mundo.</p>
+    <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Buscamos y llevamos a tu hogar el libro que no has encontrado</strong> Libros raros, descatalogados y ediciones singulares. Una búsqueda personal, en librerías de todo el mundo.</p>
       <div className="bibliophile-topics"><span>Libros de viejo</span><span>Ediciones singulares</span><span>Búsquedas por encargo</span></div>
       <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 103} /></div>
       <button className="hero-how" onClick={onHow}>Así encontramos tu próximo libro <span>↗</span></button>
@@ -154,6 +156,7 @@ function HowItWorks() {
 
 function App() {
   const { cart, setCart, storageWarning } = useGuestCart();
+  const [trackingOpen,setTrackingOpen]=useState(false);
   const [mpBooks, setMpBooks] = useState<Book[] | null>(() => new URLSearchParams(location.search).has('pedido') ? [] : null);
   const [cartOpen, setCartOpen] = useState(location.hash === '#/carrito');
   const [ticketBooks, setTicketBooks] = useState<Book[] | null>(null);
@@ -171,7 +174,7 @@ function App() {
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [selectedId, setSelectedId] = useState<string | null>(selectedBookId);
-  const [selectionVersion, setSelectionVersion] = useState(0);
+  const [selectionVersion, setSelectionVersion] = useState(selectionSeed);
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<CatalogOrder>('relevance');
   const [shelf, setShelf] = useState<CatalogShelf>('specialist');
@@ -187,6 +190,7 @@ function App() {
   const deepResultsQuery = useRef<string | null>(null);
 
   function refreshCatalog() {
+    if(!query.trim()){setSelectionVersion(selectionSeed());setPage(1);}
     setRefreshing(true);
     setRefreshVersion(version => version + 1);
   }
@@ -267,7 +271,7 @@ function App() {
   const openCart = () => { location.hash = '/carrito'; setSelectedId(null); setCartOpen(true); scrollTo({ top: 0, behavior: 'instant' }); };
   const addToCart = (book: Book) => { setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, book)); setCartProblems({}); openCart(); };
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
-  const goHome = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const goHome = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => {
     setQuery(value);
     if (selectedId || cartOpen) { location.hash = ''; setSelectedId(null); setCartOpen(false); }
@@ -305,7 +309,7 @@ function App() {
   };
 
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
-    <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} />
+    <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} />
     {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
     {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} books={books} onOpen={openBook} /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
@@ -349,10 +353,12 @@ function App() {
     </section>
     {!searching && <HowItWorks />}
     </>}
+    {!searching&&!selectedId&&!cartOpen&&<section className="order-tracking-invite"><div><h2>¿Ya esperas la llegada de tu libro?</h2><p>Consulta su avance con tu nombre, título o folio. Seguimos contigo hasta que llegue a tu hogar.</p></div><button onClick={()=>setTrackingOpen(true)}>Consultar avance de mi pedido →</button></section>}
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
     <footer>LBM <span>·</span> Libros que vuelven a encontrarte</footer>
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}
+    {trackingOpen&&<OrderTracking onClose={()=>setTrackingOpen(false)}/> }
     {ticketBooks && <OxxoTicket books={ticketBooks} onClose={() => setTicketBooks(null)} />}
   </main>;
 }

@@ -171,14 +171,19 @@ async function fetchPage(page: number, query: string, selection: number, refresh
   const index = await getDirectory(refresh || liveSearch, liveSearch);
   const normalized = normalizeSearch(query);
   const terms = normalized.split(' ').filter(Boolean);
-  const pivot = selection ? ((Math.imul(selection, 2654435761) >>> 0).toString(16).padStart(8, '0').padEnd(24, '0')) : '';
+  const rank = (id: string) => {
+    let n = selection | 0;
+    for (let i = 0; i < id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
+    n = Math.imul(n ^ (n >>> 16), 2246822507);
+    return (n ^ (n >>> 13)) >>> 0;
+  };
   const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
     .filter(([, entry]) => matchesShelf(entry, shelf) && terms.every(term => entry.text.includes(term)))
     .sort(([idA, a], [idB, b]) => order === 'relevance'
       ? (liveSearch && shelf === 'all' ? bookSourcePriority(a.source) - bookSourcePriority(b.source) : 0)
         || (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
         || Number(b.title === normalized) - Number(a.title === normalized)
-        || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB)
+        || (!liveSearch && selection ? rank(idA) - rank(idB) : 0) || idA.localeCompare(idB)
       : comparePrices(a.price, b.price, order) || idA.localeCompare(idB));
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);

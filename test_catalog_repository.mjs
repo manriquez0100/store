@@ -171,3 +171,14 @@ assert.equal(sourceHelpers.bookSourcePriority('https://www.buscalibre.com.mx/boo
 assert.equal(sourceHelpers.bookSourcePriority('Mercado Libre'),2);
 assert.equal(sourceHelpers.bookSourcePriority('Tobeira de Oza'),5);
 console.log('Search store priority passed: both search flows, all pages, source aliases, price overrides and no extra reads.');
+
+const varietyBefore=calls.length;
+const firstSelection=[],secondSelection=[];
+for(const page of [1,2,3])firstSelection.push(...Array.from((await repo.getCatalogPage(page,'',123456)).books,book=>book.id));
+for(const page of [1,2,3])secondSelection.push(...Array.from((await repo.getCatalogPage(page,'',987654)).books,book=>book.id));
+assert.equal(new Set(firstSelection).size,46,'a shuffled selection must paginate without skipping or duplicating books');
+assert.equal(new Set(secondSelection).size,46);
+assert.notDeepEqual(firstSelection.slice(0,20),secondSelection.slice(0,20),'a new visit seed changes the displayed titles');
+assert.deepEqual([...firstSelection].sort(),[...secondSelection].sort(),'different selections keep the same complete catalog');
+assert.ok(calls.length-varietyBefore<=8,'variety reuses the compact index and reads only each current page');
+console.log('Home variety passed: different visit seeds, stable pagination, full coverage and bounded reads.');
