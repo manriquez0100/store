@@ -114,7 +114,7 @@ function ServiceIntro({ onHow, catalogTotal, books, onOpen }: { onHow: () => voi
   return <section className="hero service-hero" aria-label="Una librería para los libros difíciles de encontrar">
     <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Encontramos el libro que no has encontrado y lo llevamos a la puerta de tu casa.</strong> Libros raros, descatalogados y ediciones singulares. Una búsqueda personal, en librerías de todo el mundo.</p>
       <div className="bibliophile-topics"><span>Libros de viejo</span><span>Ediciones singulares</span><span>Búsquedas por encargo</span></div>
-      <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 100} /></div>
+      <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 103} /></div>
       <button className="hero-how" onClick={onHow}>Así encontramos tu próximo libro <span>↗</span></button>
     </div>
     <div className="hero-discovery"><div className="discovery-caption"><span>EX LIBRIS · BUENA MEMORIA</span><span aria-hidden="true">01 — ∞</span></div>
