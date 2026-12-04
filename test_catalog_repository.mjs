@@ -43,9 +43,11 @@ async function fetch(url, options) {
 function repository() {
   const exports = {};
   vm.runInNewContext(compiled, { exports, Date: ClockDate, URLSearchParams, AbortSignal, fetch, localStorage: storage,
-    require: name => name.includes('mockBooks') ? { mockBooks: [] } : { normalizeSearch, matchesBook: () => true } });
+    require: name => name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : { normalizeSearch, matchesBook: () => true } });
   return exports;
 }
+const sourceHelpers = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./src/services/bookSource.ts', import.meta.url), 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {exports:sourceHelpers,URL});
 const repo = repository();
 const [first, same] = await Promise.all([repo.getCatalogPage(1), repo.getCatalogPage(1)]);
 assert.equal(first.books.length, 20);
@@ -150,3 +152,22 @@ assert.equal(recommendations.length, 4);
 assert.ok(recommendations.every(book => book.id !== ids[0]));
 assert.equal(calls.length - beforeRecommendations, 4, 'recommendations read only four documents using the existing index');
 console.log('Checkout freshness, sold-out stock and four-document recommendations passed.');
+
+// Normal searches and completed deep searches share this same catalog query.
+const prioritySources=['buscalibre','amazon','mercadolibre','abebooks','gandhi','tobeiradeoza','libreroenandanzas','other'];
+ids.forEach((id,index)=>{(buckets.a2[id]??buckets.b[id]).source=prioritySources[(index*3)%prioritySources.length];});
+const priorityBefore=calls.length;
+const priorityPages=[];
+for(const page of [1,2,3])priorityPages.push(await repo.getCatalogPage(page,'educación mexico'));
+const priorityIds=priorityPages.flatMap(page=>Array.from(page.books,book=>book.id));
+const rank=id=>sourceHelpers.bookSourcePriority((buckets.a2[id]??buckets.b[id]).source);
+assert.equal(priorityIds.length,45);
+assert.equal(new Set(priorityIds).size,45);
+assert.ok(priorityIds.every((id,index)=>!index||rank(priorityIds[index-1])<=rank(id)),'store priority must apply globally before pagination');
+assert.equal(calls.length-priorityBefore,12,'store ordering adds no Firebase reads');
+const pricesAfterPriority=await repo.getCatalogPage(1,'educación mexico',0,false,'price-asc');
+assert.equal(pricesAfterPriority.books[0].id,ids[0],'explicit price sort overrides store priority');
+assert.equal(sourceHelpers.bookSourcePriority('https://www.buscalibre.com.mx/book'),0);
+assert.equal(sourceHelpers.bookSourcePriority('Mercado Libre'),2);
+assert.equal(sourceHelpers.bookSourcePriority('Tobeira de Oza'),5);
+console.log('Search store priority passed: both search flows, all pages, source aliases, price overrides and no extra reads.');

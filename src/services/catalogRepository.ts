@@ -1,7 +1,7 @@
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
 import { matchesBook, normalizeSearch } from './catalogSearch';
-import { bookSource } from './bookSource';
+import { bookSource, bookSourcePriority } from './bookSource';
 
 // Firebase is the normal catalog source.  Mocks remain available only while
 // configuring a project, or when VITE_CATALOG_SOURCE=mock is explicitly set.
@@ -175,7 +175,8 @@ async function fetchPage(page: number, query: string, selection: number, refresh
   const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
     .filter(([, entry]) => matchesShelf(entry, shelf) && terms.every(term => entry.text.includes(term)))
     .sort(([idA, a], [idB, b]) => order === 'relevance'
-      ? (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
+      ? (liveSearch && shelf === 'all' ? bookSourcePriority(a.source) - bookSourcePriority(b.source) : 0)
+        || (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
         || Number(b.title === normalized) - Number(a.title === normalized)
         || Number(idB >= pivot) - Number(idA >= pivot) || idA.localeCompare(idB)
       : comparePrices(a.price, b.price, order) || idA.localeCompare(idB));
@@ -214,6 +215,7 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
     if (source === 'mock') {
       const filtered = mockBooks.filter(book => matchesBook(book, query) && matchesShelf({ title: book.title, text: '', category: book.category, source: bookSource(book.source).id }, shelf));
       if (order !== 'relevance') filtered.sort((a, b) => comparePrices(a.price, b.price, order) || a.id.localeCompare(b.id));
+      else if (query.trim() && shelf === 'all') filtered.sort((a, b) => bookSourcePriority(a.source) - bookSourcePriority(b.source));
       const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / 20)));
       result = { books: filtered.slice((current - 1) * 20, current * 20), total: filtered.length,
         catalogTotal: mockBooks.length, page: current, pageSize: 20,

@@ -64,6 +64,15 @@ export async function purchaseStatus(orderId:string):Promise<{order:Purchase|nul
   const order=await read('mp_orders/'+encodeURIComponent(orderId));
   return {order:order as Purchase|null,message:order?.paymentStatus==='approved'?'Pago verificado con Mercado Pago.':matching?String(request?.message||''):'',status};
 }
+export function purchaseProblems(books:Book[]):string[] {
+  if(!books.length || books.length>20)return ['Selecciona entre 1 y 20 libros distintos.'];
+  return books.flatMap(book=>{
+    const title=book.title||'Este libro';
+    if(!Number.isFinite(book.stock)||book.stock<=0)return [`${title}: este ejemplar no está disponible.`];
+    if(!Number.isFinite(book.price)||book.price<=0)return [`${title}: el precio está pendiente de confirmar.`];
+    return [];
+  });
+}
 export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
   const auth=await identity();
   const config=await paymentConfiguration();
@@ -74,7 +83,8 @@ export async function requestPurchase(books:Book[],customer:Delivery):Promise<st
       const id=String(old.orderId);localStorage.setItem(purchaseKey,id);return id;
     }
   }
-  if(!books.length || books.length>20 || books.some(b=>b.stock<=0 || b.price<=0 || b.priceIncludesShipping!==true))throw new Error('Confirma disponibilidad y envío de todos los libros antes de pagar.');
+  const problems=purchaseProblems(books);
+  if(problems.length)throw new Error(problems.join(' '));
   const id=crypto.randomUUID();
   const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
   const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents:books.reduce((n,b)=>n+Math.round(b.price*100),0),customer:{...customer,phone:normalizeWhatsApp(customer.phone)},status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;

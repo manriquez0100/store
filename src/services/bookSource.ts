@@ -13,3 +13,10 @@ export function bookSource(value?: string) {
   if (source.includes('libreroenandanzas')) return { id: 'libreroenandanzas', label: 'Librero en Andanzas' };
   return { id: 'other', label: 'Otras librerías' };
 }
+
+// Andanzas and unknown sources follow the stores prioritized by the librería.
+const searchSources = ['buscalibre', 'amazon', 'mercadolibre', 'abebooks', 'gandhi', 'tobeiradeoza', 'libreroenandanzas'];
+export function bookSourcePriority(value?: string): number {
+  const position = searchSources.indexOf(bookSource(value).id);
+  return position < 0 ? searchSources.length : position;
+}
