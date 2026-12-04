@@ -12,6 +12,7 @@ import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/payme
 import { bookSource } from './services/bookSource';
 import type { Book } from './types';
 import { DeepSearchPanel } from './DeepSearchPanel';
+import { MercadoPagoCheckout } from './MercadoPagoCheckout';
 
 const BOOKS_PER_PAGE = 20;
 const PAGE_BUTTONS = 10;
@@ -153,6 +154,7 @@ function HowItWorks() {
 
 function App() {
   const { cart, setCart, storageWarning } = useGuestCart();
+  const [mpBooks, setMpBooks] = useState<Book[] | null>(() => new URLSearchParams(location.search).has('pedido') ? [] : null);
   const [cartOpen, setCartOpen] = useState(location.hash === '#/carrito');
   const [ticketBooks, setTicketBooks] = useState<Book[] | null>(null);
   const [checking, setChecking] = useState(false);
@@ -182,6 +184,7 @@ function App() {
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
+  const deepResultsQuery = useRef<string | null>(null);
 
   function refreshCatalog() {
     setRefreshing(true);
@@ -276,6 +279,17 @@ function App() {
   const searching = Boolean(query.trim());
   const pendingSearch = loading || query !== appliedQuery;
   useEffect(() => {
+    if (deepResultsQuery.current === null || pendingSearch || selectedId || cartOpen || appliedQuery !== deepResultsQuery.current) return;
+    deepResultsQuery.current = null;
+    const frame = requestAnimationFrame(() => {
+      const results = document.getElementById('catalog-results');
+      if (results) results.style.scrollMarginTop = `${(document.querySelector('.store-header')?.getBoundingClientRect().height || 0) + 12}px`;
+      results?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+      results?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingSearch, appliedQuery, selectedId, cartOpen]);
+  useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
     const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
     const observer = new IntersectionObserver(entries => {
@@ -292,7 +306,7 @@ function App() {
 
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
     <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} />
-    {cartOpen ? <CartPage books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
+    {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
     {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} books={books} onOpen={openBook} /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
@@ -322,12 +336,14 @@ function App() {
           </button>
           </div>
           {pendingSearch && <CatalogLoading />}
-          <DeepSearchPanel query={query} onResults={value => { setQuery(value); setAppliedQuery(value); setPage(1); refreshCatalog(); }} />
+          <DeepSearchPanel query={query} onResults={value => { deepResultsQuery.current = value; setLoading(true); setQuery(value); setAppliedQuery(value); setPage(1); refreshCatalog(); }} />
+          <div id="catalog-results" className="catalog-results" role="region" aria-label="Resultados del catálogo" tabIndex={-1}>
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map(book => <BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item => item.id === book.id)} />)}</div>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>{!searching && shelf === 'first-editions' ? 'La próxima primera edición puede ser la tuya.' : 'Que no esté aquí no significa que no exista.'}</h3><p>{!searching && shelf === 'first-editions' ? 'Aún no hay ejemplares con primera edición indicada en este estante. Cuéntanos qué obra o edición estás buscando.' : 'Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.'}</p><a className="primary-link" href={contactLink(`Hola, busco ${!searching && shelf === 'first-editions' ? 'una primera edición' : `«${query || 'un libro difícil de encontrar'}»`}. ¿Podrían ayudarme?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
+          </div>
         </div>
       </div>
     </section>
@@ -336,6 +352,7 @@ function App() {
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
     <footer>LBM <span>·</span> Libros que vuelven a encontrarte</footer>
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
+    {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}
     {ticketBooks && <OxxoTicket books={ticketBooks} onClose={() => setTicketBooks(null)} />}
   </main>;
 }
@@ -355,8 +372,8 @@ function SellerReputation({ book }: { book: Book }) {
   </span>;
 }
 
-function BookDetail({ book, onAdd, onBuy, checking, checkoutError, onOpen, catalogBooks, cart }: {
-  book: Book; onAdd: (book: Book) => void; onBuy: () => void; checking: boolean; checkoutError: string;
+function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError, onOpen, catalogBooks, cart }: {
+  book: Book; onMercadoPago: () => void; onAdd: (book: Book) => void; onBuy: () => void; checking: boolean; checkoutError: string;
   onOpen: (id: string) => void; catalogBooks: Book[]; cart: Book[];
 }) {
   const [recommendations, setRecommendations] = useState<Book[]>([]);
@@ -384,7 +401,7 @@ function BookDetail({ book, onAdd, onBuy, checking, checkoutError, onOpen, catal
           <div><dt>ISBN</dt><dd>{book.isbn || 'No disponible'}</dd></div>
         </dl>
       </article>
-      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <>Comprar en <b>OXXO</b> <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<p className="payment-note payment-security">Paga en OXXO o por transferencia, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
+      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <>Comprar en <b>OXXO</b> <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Paga en OXXO o por transferencia, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
     </section>
     <section className="purchase-steps"><p className="eyebrow">Con atención de principio a fin</p><div><p><b>01</b> Confirma el ejemplar y la entrega con nosotros.</p><p><b>02</b> Deposita en OXXO y envíanos tu comprobante.</p><p><b>03</b> Coordinamos el envío contigo por WhatsApp.</p></div></section>
     {recommendations.length > 0 && <section className="book-recommendations" aria-labelledby="recommendations-title"><div className="recommendations-heading"><div><p className="eyebrow">Más libros por descubrir</p><h2 id="recommendations-title">Ofertas top para ti</h2></div><p>Más historias para tu próxima lectura.</p></div><div className="book-grid">{recommendations.map(item => <BookCard key={item.id} book={item} onOpen={onOpen} onAdd={onAdd} inCart={cart.some(selected => selected.id === item.id)} />)}</div></section>}

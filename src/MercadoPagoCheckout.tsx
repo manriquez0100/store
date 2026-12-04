@@ -1,0 +1,45 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Book } from './types';
+import { checkoutUrl, purchaseKey, purchaseStatus, requestPurchase } from './services/mercadoPago';
+import type { Delivery, Purchase } from './services/mercadoPago';
+import './mercadoPago.css';
+
+const empty:Delivery={name:'',email:'',phone:'',street:'',number:'',interior:'',neighborhood:'',city:'',state:'',postalCode:'',references:'',country:'MX',consent:false};
+export function MercadoPagoCheckout({books,onClose}:{books:Book[];onClose:()=>void}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  const [customer,setCustomer]=useState(empty);
+  const [orderId,setOrderId]=useState(()=>new URLSearchParams(location.search).get('pedido')||'');
+  const [order,setOrder]=useState<Purchase|null>(null);
+  const [message,setMessage]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  const [located,setLocated]=useState(false);
+  const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{ref.current?.showModal();},[]);
+  useEffect(()=>{
+    if(!orderId)return;
+    let live=true;let timer:ReturnType<typeof setTimeout>;
+    async function poll(){try{const state=await purchaseStatus(orderId);if(!live)return;setOrder(state.order);setMessage(state.message||'Preparando tu pago. El servicio de la librería debe estar disponible.');setError('');if(!state.order||!['approved','rejected','refunded','cancelled','charged_back','partially_refunded'].includes(state.order.paymentStatus))timer=setTimeout(poll,15000);}catch(cause){if(live){setError((cause as Error).message);timer=setTimeout(poll,30000);}}}
+    poll();return()=>{live=false;clearTimeout(timer);};
+  },[orderId,refresh]);
+  const change=(key:keyof Delivery,value:string|boolean)=>setCustomer(c=>({...c,[key]:value}));
+  async function detect(){
+    if(!navigator.geolocation){setError('Este navegador no permite detectar ubicación. Escribe tu dirección.');return;}
+    setBusy(true);setError('');
+    navigator.geolocation.getCurrentPosition(async position=>{
+      try{
+        // Only this user-triggered location is sent; never IP-based lookup or tracking.
+        const params=new URLSearchParams({latitude:String(position.coords.latitude),longitude:String(position.coords.longitude),localityLanguage:'es'});
+        const r=await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?'+params,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error();const d=await r.json();
+        if(d.countryCode!=='MX')throw new Error('Por ahora enviamos únicamente dentro de México.');
+        setCustomer(c=>({...c,city:c.city||d.city||d.locality||'',state:c.state||d.principalSubdivision||'',postalCode:c.postalCode||(/^\d{5}$/.test(d.postcode||'')?d.postcode:'')}));setLocated(true);
+      }catch{setError('No pudimos completar la dirección. Escribe los datos manualmente.');}finally{setBusy(false);}
+    },()=>{setError('No se obtuvo permiso o ubicación. Puedes escribir tu dirección.');setBusy(false);},{enableHighAccuracy:false,timeout:15000,maximumAge:60000});
+  }
+  async function submit(event:React.FormEvent){event.preventDefault();setBusy(true);setError('');try{setOrderId(await requestPurchase(books,customer));}catch(cause){setError((cause as Error).message);}finally{setBusy(false);}}
+  const url=checkoutUrl(order?.checkoutUrl);const approved=order?.paymentStatus==='approved';
+  return <dialog className="mp-dialog" ref={ref} aria-label="Pago con Mercado Pago" onCancel={onClose}><header><div><p className="eyebrow">Los libros de la buena memoria</p><h2>Pago seguro con Mercado Pago</h2></div><button type="button" onClick={onClose} aria-label="Cerrar pago">×</button></header>
+    {orderId?<section className="mp-order" role="status"><h3>{approved?'Pago confirmado':order?.paymentStatus==='rejected'?'Pago rechazado':'Tu pedido está en proceso'}</h3><p>Pedido: {orderId}</p><button type="button" onClick={() => setRefresh(v => v + 1)}>Actualizar estado del pedido</button>{order?.mode==='test'&&<strong className="mp-test">MODO DE PRUEBA · No es una compra real</strong>}<p>{message}</p>{order&&<><ul>{order.items.map(i=><li key={i.id}>{i.title} · ${(i.unitCents/100).toFixed(2)}<small>Llegada estimada: {i.delivery}</small></li>)}</ul><strong>Total confirmado: ${(order.totalCents/100).toFixed(2)} MXN</strong><p>Estado del pago: {order.paymentStatus}. Envío: {order.fulfillmentStatus}.</p>{order.tracking&&<p>{order.carrier} · Guía {order.tracking}</p>}{!approved&&url&&Date.parse(order.expiresAt||'')>Date.now()&&order.paymentStatus==='pending'&&<a className="mp-pay" href={url}>Continuar en Mercado Pago →</a>}{approved&&<p>Gracias. Prepararemos el envío y te contactaremos al teléfono registrado. Los libros pueden llegar en fechas diferentes.</p>}</>}<p>No tomamos como confirmación los parámetros de regreso de Mercado Pago: verificamos el pago con su servicio. Si la confirmación tarda, puedes volver desde este navegador.</p>{!approved&&<button type="button" onClick={()=>{setOrderId('');setOrder(null);history.replaceState(null,'',location.pathname+location.hash);}}>Revisar otro pedido</button>}</section>:<form onSubmit={submit} className="mp-form"><p>Completa la entrega. Confirmaremos el importe y la disponibilidad antes de abrir Mercado Pago. No capturamos datos bancarios en esta página.</p><button type="button" onClick={()=>{try{const id=localStorage.getItem(purchaseKey);if(id)setOrderId(id);else setError('No hay un pedido guardado en este navegador.');}catch{setError('El navegador no permite recuperar pedidos.');}}}>Recuperar mi último pedido</button>
+    <div className="mp-fields">{([['name','Nombre completo','name'],['email','Correo electrónico','email'],['phone','Teléfono / WhatsApp','tel'],['street','Calle','address-line1'],['number','Número exterior','off'],['interior','Interior (opcional)','address-line2'],['neighborhood','Colonia','address-level3'],['city','Ciudad / municipio','address-level2'],['state','Estado','address-level1'],['postalCode','Código postal','postal-code'],['references','Referencias (opcional)','off']] as const).map(([key,label,auto])=><label key={key}>{label}<input value={customer[key]} onChange={e=>change(key,e.target.value)} type={key==='email'?'email':key==='phone'?'tel':'text'} autoComplete={auto} maxLength={key==='postalCode'?5:key==='phone'?20:key==='interior'?80:200} pattern={key==='postalCode'?'[0-9]{5}':undefined} required={!['interior','references'].includes(key)}/></label>)}</div>
+    <button type="button" disabled={busy} onClick={detect}>Detectar mi dirección aproximada</button><p className="mp-small">Con tu permiso compartiremos tu ubicación con BigDataCloud para completar ciudad y estado, y código postal cuando esté disponible. No detecta tu número de casa: revisa y completa calle, colonia y números. <a href="https://www.bigdatacloud.com/privacy-policy" target="_blank" rel="noreferrer">Privacidad del proveedor</a></p>{located&&<p>Ubicación aproximada detectada. Revisa todos los datos antes de continuar.</p>}
+    <label className="mp-consent"><input type="checkbox" required checked={customer.consent} onChange={e=>change('consent',e.target.checked)}/>Confirmo mi dirección y autorizo usar mis datos únicamente para gestionar esta compra, el pago y la entrega.</label><button className="mp-pay" disabled={busy||!books.length}>{busy?'Preparando pedido…':'Preparar pago con Mercado Pago →'}</button><p className="mp-small">Hasta 20 libros distintos por pedido, un ejemplar de cada uno. Se requiere envío cotizado; si falta, te ayudamos por WhatsApp. Los medios de pago disponibles los determina Mercado Pago.</p></form>}{error&&<p className="mp-error" role="alert">{error}</p>}
+  </dialog>;
+}

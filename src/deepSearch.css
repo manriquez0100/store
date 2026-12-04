@@ -1,3 +1,57 @@
 .deep-search{margin:16px 0 22px;padding:18px;border:1px solid #c8c5ae;border-radius:10px;background:#f3eedf;color:#29412f}
-.deep-search-intro{display:flex;align-items:center;justify-content:space-between;gap:20px}.deep-search h3{margin:5px 0;font:24px/1.2 Georgia,serif}.deep-search p{font-size:13px;line-height:1.6;margin:6px 0}.deep-search .eyebrow{font-size:10px}.deep-search button{cursor:pointer}.deep-search .primary-link{border:1px solid #29412f;white-space:normal;flex-shrink:0;font-size:12px;padding:12px 16px}.deep-search-form{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px;border-top:1px solid #d4cebb;padding-top:16px}.deep-search-form label{display:grid;gap:7px;font-size:12px}.deep-search-form input:not([type=checkbox]){width:100%;min-width:0;padding:12px;border:1px solid #aaa98f;background:#fffdf6;color:#243c2c;border-radius:5px;font:inherit}.deep-search-form .deep-consent{grid-column:1/-1;display:flex;align-items:flex-start;gap:9px;line-height:1.5}.deep-consent input{margin:2px 0;width:18px;height:18px;flex-shrink:0;accent-color:#29412f}.deep-search-form>p{grid-column:1/-1;font-size:11px}.deep-search-form>button{justify-self:start}.deep-search-state{border-top:1px solid #d4cebb;margin-top:16px;padding-top:14px}.deep-search-state>div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;overflow-wrap:anywhere}.deep-search-state>div>span{font-size:11px}.deep-search-state progress{width:100%;height:8px;accent-color:#315f44;margin:12px 0 0}.deep-search-state>button:not(.primary-link){border:1px solid #7b8372;padding:9px 13px;border-radius:4px;color:#29412f;background:#fffdf6;font-size:12px;margin:6px 0}.deep-search-state small{display:block;font-size:11px;line-height:1.6;margin-top:10px;color:#4c5d4d}.deep-search .deep-error{color:#873d35;margin-top:12px}.deep-search button:disabled{opacity:.55;cursor:default}
-@media(max-width:600px){.deep-search{padding:14px}.deep-search-intro{align-items:flex-start;flex-direction:column;gap:12px}.deep-search h3{font-size:22px}.deep-search-form{grid-template-columns:1fr}.deep-search-form input:not([type=checkbox]){font-size:16px}}
+.deep-search-intro{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.deep-search h3{margin:5px 0;font:24px/1.2 Georgia,serif}
+.deep-search p{font-size:13px;line-height:1.6;margin:6px 0}
+.deep-search .eyebrow{font-size:10px}
+.deep-search button{cursor:pointer}
+.deep-search .primary-link{border:1px solid #29412f;white-space:normal;flex-shrink:0;font-size:12px;padding:12px 16px}
+.deep-search-form{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px;border-top:1px solid #d4cebb;padding-top:16px}
+.deep-search-form label{display:grid;gap:7px;font-size:12px}
+.deep-search-form input:not([type=checkbox]){width:100%;min-width:0;padding:12px;border:1px solid #aaa98f;background:#fffdf6;color:#243c2c;border-radius:5px;font:inherit}
+.deep-search-form .deep-consent{grid-column:1/-1;display:flex;align-items:flex-start;gap:9px;line-height:1.5}
+.deep-consent input{margin:2px 0;width:18px;height:18px;flex-shrink:0;accent-color:#29412f}
+.deep-search-form>p{grid-column:1/-1;font-size:11px}
+.deep-search-form>button{justify-self:start}
+.deep-search-state{border-top:1px solid #d4cebb;margin-top:16px;padding-top:18px}
+.deep-progress-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.deep-progress-heading>div{display:grid;gap:5px;min-width:0}
+.deep-status-label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#51634d}
+.deep-progress-heading strong{font:21px/1.3 Georgia,serif;overflow-wrap:anywhere}
+.deep-progress-number{flex-shrink:0;text-align:right;font:30px/1 Georgia,serif;font-variant-numeric:tabular-nums}
+.deep-progress-number small{display:inline;font-size:16px;margin:0;color:inherit}
+.deep-progress-number>span{display:block;margin-top:5px;font:10px/1.4 system-ui,sans-serif;color:#51634d}
+.deep-progress-track{height:10px;overflow:hidden;position:relative;margin-top:17px;border:1px solid #c8cbb7;border-radius:20px;background:#e4e3d4}
+.deep-progress-fill{display:block;height:100%;position:relative;overflow:hidden;border-radius:inherit;background:linear-gradient(90deg,#294b36,#5b8054);transition:width 1.6s cubic-bezier(.22,.68,.25,1)}
+.is-searching .deep-progress-fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,#fff6 50%,transparent 80%);animation:deep-progress-sheen 2.8s ease-in-out infinite}
+.deep-progress-steps{display:flex;justify-content:space-between;gap:8px;list-style:none;padding:0;margin:10px 0 15px;font:10px/1.4 system-ui,sans-serif;color:#626a5e}
+.deep-progress-steps li::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;margin:0 5px 1px 0;background:#adb39f}
+.deep-progress-steps .is-reached{color:#294b36;font-weight:600}
+.deep-progress-steps .is-reached::before{background:#42683e}
+.deep-search .deep-progress-message{margin:0 0 12px}
+.deep-world-journey{display:flex;align-items:center;gap:14px;min-width:0;padding:14px 16px;border:1px solid #d7d7be;border-radius:9px;background:linear-gradient(110deg,#fffdf5,#e8ecdc);overflow:hidden}
+.deep-world-mark{position:relative;width:45px;height:45px;flex:0 0 45px;color:#456743}
+.deep-world-mark svg{display:block;width:100%;height:100%;stroke:currentColor;stroke-width:1.1}
+.deep-world-mark>span{position:absolute;inset:-3px;border:1px solid transparent;border-top-color:#b09245;border-radius:50%;animation:deep-world-orbit 7s linear infinite}
+.deep-journey-content{min-width:0;flex:1}
+.deep-journey-caption{display:block;margin-bottom:5px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#59684e}
+.deep-places-window{height:48px;overflow:hidden}
+.deep-places-reel{animation:deep-place-journey 30s ease-in-out infinite}
+.deep-place{height:48px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.deep-place strong{font:20px/1.15 Georgia,serif}
+.deep-place>span{font-size:11px;line-height:1.3;color:#4e614a}
+.deep-place i{font-style:normal;color:#8b773d;padding:0 3px}
+.deep-journey-dots{display:flex;gap:4px;flex-shrink:0}
+.deep-journey-dots i{width:4px;height:4px;border-radius:50%;background:#637e51;animation:deep-dot-pulse 1.8s ease-in-out infinite}
+.deep-journey-dots i:nth-child(2){animation-delay:.2s}
+.deep-journey-dots i:nth-child(3){animation-delay:.4s}
+.deep-search-state>button:not(.primary-link){border:1px solid #7b8372;padding:9px 13px;border-radius:4px;color:#29412f;background:#fffdf6;font-size:12px;margin:12px 0 6px}
+.deep-search-state>small{display:block;font-size:11px;line-height:1.6;margin-top:10px;color:#4c5d4d}
+.deep-search .deep-error{color:#873d35;margin-top:12px}
+.deep-search button:disabled{opacity:.55;cursor:default}
+.deep-search button:focus-visible,.deep-search input:focus-visible{outline:2px solid #816b2f;outline-offset:3px}
+@keyframes deep-progress-sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes deep-world-orbit{to{transform:rotate(360deg)}}
+@keyframes deep-dot-pulse{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@keyframes deep-place-journey{0%,16%{transform:translateY(0)}20%,36%{transform:translateY(-48px)}40%,56%{transform:translateY(-96px)}60%,76%{transform:translateY(-144px)}80%,96%{transform:translateY(-192px)}100%{transform:translateY(-240px)}}
+@media(max-width:600px){.deep-search{padding:14px}.deep-search-intro{align-items:flex-start;flex-direction:column;gap:12px}.deep-search h3{font-size:22px}.deep-search-form{grid-template-columns:1fr}.deep-search-form input:not([type=checkbox]){font-size:16px}.deep-progress-heading strong{font-size:19px}.deep-progress-number{font-size:26px}.deep-progress-number>span{max-width:85px}.deep-world-journey{padding:12px;gap:10px}.deep-place strong{font-size:19px}.deep-journey-dots{display:none}.deep-progress-steps{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.deep-progress-fill{transition:none}.deep-search .deep-places-reel,.deep-search .deep-world-mark>span,.deep-search .deep-journey-dots i,.deep-search .deep-progress-fill::after{animation:none}}

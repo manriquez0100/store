@@ -27,7 +27,7 @@ async function configuration() {
   return config;
 }
 
-async function identity(): Promise<Identity> {
+export async function identity(): Promise<Identity> {
   if (!currentIdentity) { try { currentIdentity = JSON.parse(localStorage.getItem(identityKey) || 'null') || undefined; } catch { /* storage unavailable */ } }
   if (currentIdentity && currentIdentity.expiresAt > Date.now() + 60000) return currentIdentity;
   if (signingIn) return signingIn;
