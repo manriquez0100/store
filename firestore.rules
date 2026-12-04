@@ -6,8 +6,8 @@ service cloud.firestore {
     match /mp_orders/{order} {
       allow get: if request.auth != null && resource.data.ownerId == request.auth.uid;
     }
-    match /mp_checkout_requests/{owner} {
-      function ownsCheckout() { return request.auth != null && request.auth.uid == owner; }
+    match /{checkoutCollection}/{owner} {
+      function ownsCheckout() { return checkoutCollection in ['mp_checkout_requests','mp_cloud_checkout_requests'] && request.auth != null && request.auth.uid == owner; }
       function validCheckout() {
         let d = request.resource.data;
         let c = d.customer;

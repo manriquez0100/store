@@ -8,6 +8,7 @@ const exports={};const saved=new Map();let request=null;let commits=0;let orderR
 vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>saved.set(k,v)},require:name=>{
   assert.equal(name,'./deepSearch');return {identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v};
 },fetch:async(url,options={})=>{
+  if(url==='/payments-config.json')return {status:404};
   assert.equal(options.headers.Authorization,'Bearer token');
   if(url.endsWith(':commit')){commits++;const body=JSON.parse(options.body);request=body.writes[0].update;assert.equal(request.fields.customer.mapValue.fields.phone.stringValue,'+524771234567');assert.equal(request.fields.expectedCents.integerValue,'12345');assert.ok(!request.fields.paymentStatus);return {ok:true};}
   if(url.includes('/mp_orders/')){orderReads++;return {status:404};}
