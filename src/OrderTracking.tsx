@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { contactLink, WHATSAPP_NUMBER } from './services/paymentInstructions';
 import './orderTracking.css';
 
-type ProgressOrder={folio:string;bookTitle:string;imageUrl?:string;customerLabel:string;status:'preparando'|'en_envio'|'entregado';estimatedArrival:string;soldOn:string;deliveredAt?:string};
+type ProgressOrder={folio:string;bookTitle:string;imageUrl?:string;customerName?:string;customerLabel:string;status:'preparando'|'en_envio'|'entregado';estimatedArrival:string;soldOn:string;deliveredAt?:string};
 const stages=[['preparando','Preparando'],['en_envio','En envío'],['entregado','Entregado']] as const;
 function date(value?:string){if(!value)return 'Por confirmar';return new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric'}).format(new Date(value.length===10?value+'T12:00:00':value));}
 function TrackingCover({order}:{order:ProgressOrder}){
@@ -29,12 +29,12 @@ export function OrderTracking({onClose}:{onClose:()=>void}){
       <form onSubmit={search}><label htmlFor="tracking-query">Nombre, libro comprado o folio</label><div className="tracking-search"><input id="tracking-query" required minLength={3} maxLength={300} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ej. nombre completo o título del libro"/><button disabled={busy}>{busy?'Consultando…':'Consultar avance'}</button></div></form>
       {busy&&<p role="status">Consultando el avance de tu pedido…</p>}{error&&<p role="alert" className="tracking-error">{error}</p>}
       {searched&&!orders.length&&<p role="status">No encontramos información con esos datos. Prueba con tu nombre completo, el título completo o el folio.</p>}
-      <div aria-live="polite">{orders.map(order=>{const current=stages.findIndex(([id])=>id===order.status);return <article className="tracking-result" key={order.folio}><div className="tracking-result-book"><TrackingCover order={order}/><div className="tracking-result-book-info"><div className="tracking-result-heading"><span>{order.folio}</span><span>{order.customerLabel}</span></div><h3>{order.bookTitle}</h3></div></div>
+      <div aria-live="polite">{orders.map(order=>{const current=stages.findIndex(([id])=>id===order.status);return <article className="tracking-result" key={order.folio}><div className="tracking-result-book"><TrackingCover order={order}/><div className="tracking-result-book-info"><div className="tracking-result-heading"><span>{order.folio}</span></div><h3>{order.bookTitle}</h3><p className="tracking-customer">Cliente: <strong>{order.customerName||order.customerLabel}</strong></p></div></div>
         <ol aria-label="Avance del pedido">{stages.map(([id,label],index)=><li key={id} className={index<=current?'is-reached':''} aria-current={index===current?'step':undefined}><span aria-hidden="true">{index<current?'✓':index+1}</span>{label}</li>)}</ol>
         <p className="tracking-arrival">{order.status==='entregado'?<>Entregado{order.deliveredAt?' el '+date(order.deliveredAt):''}.</>:<>Llegada estimada a tu domicilio: <strong>{date(order.estimatedArrival)}</strong></>}</p></article>;})}</div>
       {more&&<p>Hay más coincidencias. Escribe el título completo o tu folio para encontrar tu pedido.</p>}
       <aside className="tracking-help"><h3>¿No encuentras tu información?</h3><p>Llámanos o mándanos un mensaje con tu nombre y el libro que compraste. Te ayudamos a revisar el avance.</p><div><a href={'tel:+'+WHATSAPP_NUMBER}>Llámanos</a><a href={contactLink('Hola, quisiera consultar el avance de mi pedido. '+(query.trim()?'Mis datos de búsqueda: '+query.trim()+'.':''))} target="_blank" rel="noreferrer">Mándanos un mensaje ↗</a></div></aside>
-      <p className="tracking-privacy">Para cuidar tus datos mostramos el nombre abreviado. No publicamos tu domicilio, teléfono ni información de pago.</p>
+      <p className="tracking-privacy">Mostramos el nombre registrado para identificar tu pedido. Tu domicilio, teléfono e información de pago permanecen privados.</p>
     </div>
   </dialog>;
 }
