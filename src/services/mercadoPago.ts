@@ -5,6 +5,30 @@ export type Purchase = { id:string; items:Array<{id:string;title:string;unitCent
 const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
 export const purchaseKey=`mp-purchase:${project}`;
+export const paymentLogKey=`mp-diagnostics:${project}`;
+type PaymentLog={at:string;operation:string;reason:string;httpStatus?:number;providerCode?:string;requestCount?:number;retryAfterSeconds?:number;previousStatus?:string};
+// Only these diagnostic fields are retained. Never store request bodies, buyer
+// data, authentication tokens, URLs or raw provider error messages.
+function cleanLog(value:unknown):PaymentLog|null {
+  if(!value||typeof value!=='object')return null;
+  const row=value as Record<string,unknown>;
+  const operations=['prepare','firebase-commit','firebase-read','cloud','configuration'];
+  const reasons=['PREPARE_FAILED','HTTP_ERROR','NETWORK_ERROR','COOLDOWN','DAILY_QUOTA','PREPARATION_PENDING','CONFIGURATION_FAILED'];
+  if(typeof row.at!=='string'||!Number.isFinite(Date.parse(row.at))||!operations.includes(String(row.operation))||!reasons.includes(String(row.reason)))return null;
+  const safe:PaymentLog={at:row.at,operation:String(row.operation),reason:String(row.reason)};
+  for(const key of ['httpStatus','requestCount','retryAfterSeconds'] as const)if(typeof row[key]==='number'&&Number.isSafeInteger(row[key])&&row[key]>=0)safe[key]=row[key];
+  if(['PERMISSION_DENIED','UNAUTHENTICATED','RESOURCE_EXHAUSTED','INVALID_ARGUMENT','FAILED_PRECONDITION','ABORTED','INTERNAL','UNAVAILABLE','DEADLINE_EXCEEDED','UNKNOWN'].includes(String(row.providerCode)))safe.providerCode=String(row.providerCode);
+  if(['queued','processing','ready','error'].includes(String(row.previousStatus)))safe.previousStatus=String(row.previousStatus);
+  return safe;
+}
+export function paymentLogs():PaymentLog[]{
+  try{const rows=JSON.parse(localStorage.getItem(paymentLogKey)||'[]');return Array.isArray(rows)?rows.map(cleanLog).filter((row):row is PaymentLog=>!!row).slice(-50):[];}catch{return [];}
+}
+function logPayment(operation:string,reason:string,context:Partial<PaymentLog>={}){
+  const entry=cleanLog({...context,at:new Date().toISOString(),operation,reason});if(!entry)return;
+  try{localStorage.setItem(paymentLogKey,JSON.stringify([...paymentLogs(),entry].slice(-50)));}catch{/* logging must never block checkout */}
+  try{console.warn('[pagos]',entry);}catch{/* console may be unavailable */}
+}
 export function clearPurchase(){
   try{localStorage.removeItem(purchaseKey);}catch{/* storage may be unavailable */}
 }
@@ -21,14 +45,15 @@ async function paymentConfiguration(){
     const mode=config.mode??(url.hostname.startsWith('buena-memoria-pagos-sandbox.')?'test':'live');
     if(!['test','live'].includes(mode))throw new Error('El entorno de pagos no es válido.');
     return {apiBase:url.origin,collection:'mp_cloud_checkout_requests',mode};
-  }).catch(e=>{cloudConfiguration=undefined;throw e;});
+  }).catch(e=>{cloudConfiguration=undefined;logPayment('configuration','CONFIGURATION_FAILED');throw e;});
   return cloudConfiguration;
 }
 async function cloudCall(path:string,body:object={}){
   const config=await paymentConfiguration();if(!config.apiBase)return;
   const auth=await identity();
-  const r=await fetch(config.apiBase+path,{method:'POST',headers:{Authorization:'Bearer '+auth.idToken,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
-  if(!r.ok){const error=await r.json().catch(()=>({}));throw Object.assign(new Error(error.detail||'El servicio de pagos no respondió. Reintenta.'),{status:r.status});}
+  let r:Response;
+  try{r=await fetch(config.apiBase+path,{method:'POST',headers:{Authorization:'Bearer '+auth.idToken,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});}catch(error){logPayment('cloud','NETWORK_ERROR');throw error;}
+  if(!r.ok){const error=await r.json().catch(()=>({}));logPayment('cloud','HTTP_ERROR',{httpStatus:r.status});throw Object.assign(new Error(error.detail||'El servicio de pagos no respondió. Reintenta.'),{status:r.status});}
 }
 type F={stringValue?:string;booleanValue?:boolean;integerValue?:string;timestampValue?:string;doubleValue?:number;mapValue?:{fields:Record<string,F>};arrayValue?:{values?:F[]}};
 function encode(value:unknown):F {
@@ -45,9 +70,10 @@ function decode(value:F):unknown {
 }
 async function read(path:string) {
   const auth=await identity();
-  const r=await fetch(base+'/'+path,{cache:'no-store',headers:{Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000)});
+  let r:Response;
+  try{r=await fetch(base+'/'+path,{cache:'no-store',headers:{Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000)});}catch(error){logPayment('firebase-read','NETWORK_ERROR');throw error;}
   if(r.status===404)return null;
-  if(!r.ok)throw new Error('No pudimos consultar tu pedido. Conserva este navegador y reintenta.');
+  if(!r.ok){const failure=await r.json().catch(()=>({}));logPayment('firebase-read','HTTP_ERROR',{httpStatus:r.status,providerCode:failure.error?.status});throw new Error('No pudimos consultar tu pedido. Conserva este navegador y reintenta.');}
   const doc=await r.json();return Object.fromEntries(Object.entries(doc.fields as Record<string,F>).map(([k,v])=>[k,decode(v)]));
 }
 export async function purchaseStatus(orderId:string):Promise<{order:Purchase|null;message:string;status:string}> {
@@ -103,16 +129,20 @@ function validateDelivery(customer:Delivery):void {
 }
 function checkNewRequest(previous:Record<string,unknown>|null):void {
   if(!previous)return;
-  if(!['ready','error'].includes(String(previous.status)))throw new Error('Hay otro pedido preparándose en este navegador. Espera a que termine su preparación antes de iniciar uno nuevo.');
+  if(!['ready','error'].includes(String(previous.status))){logPayment('prepare','PREPARATION_PENDING',{previousStatus:String(previous.status)});throw new Error('Hay otro pedido preparándose en este navegador. Espera a que termine su preparación antes de iniciar uno nuevo.');}
   const quotaAt=Date.parse(String(previous.quotaAt));
   if(Date.now()<quotaAt+86400000&&Number(previous.requestCount)>=10){
+    logPayment('prepare','DAILY_QUOTA',{requestCount:Number(previous.requestCount)});
     const available=new Date(quotaAt+86400000).toLocaleString('es-MX',{timeZone:'America/Mexico_City'});
     throw new Error(`Llegaste al límite de 10 pedidos nuevos en 24 horas en este navegador. Podrás preparar otro a partir de ${available}, hora del centro de México.`);
   }
   const remaining=Math.ceil((Date.parse(String(previous.createdAt))+60000-Date.now())/1000);
-  if(remaining>0)throw new Error(`Espera ${remaining} segundos para preparar un pedido nuevo. El pedido anterior sigue guardado; no has alcanzado el límite diario.`);
+  if(remaining>0){logPayment('prepare','COOLDOWN',{retryAfterSeconds:remaining,requestCount:Number(previous.requestCount)});throw new Error(`Espera ${remaining} segundos para preparar un pedido nuevo. El pedido anterior sigue guardado; no has alcanzado el límite diario.`);}
 }
 export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
+  try{return await preparePurchase(books,customer);}catch(error){logPayment('prepare','PREPARE_FAILED');throw error;}
+}
+async function preparePurchase(books:Book[],customer:Delivery):Promise<string> {
   clearPurchase();
   const problems=purchaseProblems(books);
   if(problems.length)throw new Error(problems.join(' '));
@@ -134,9 +164,10 @@ export async function requestPurchase(books:Book[],customer:Delivery):Promise<st
   const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
   const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents,customer:delivery,status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
   if(sameWindow)fields.quotaAt={timestampValue:String(old!.quotaAt)};
-  const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/${config.collection}/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})});
+  const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/${config.collection}/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})}).catch(error=>{logPayment('firebase-commit','NETWORK_ERROR');throw error;});
   if(!r.ok){
     const failure=await r.json().catch(()=>({}));
+    logPayment('firebase-commit','HTTP_ERROR',{httpStatus:r.status,providerCode:failure.error?.status,requestCount:Number(old?.requestCount||0),previousStatus:String(old?.status||'')});
     if(r.status===403||failure.error?.status==='PERMISSION_DENIED'){
       // A second tab may have changed the request after our first read.
       checkNewRequest(await read(config.collection+'/'+auth.localId));

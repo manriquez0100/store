@@ -5,7 +5,7 @@ import ts from 'typescript';
 import {webcrypto} from 'node:crypto';
 const source=readFileSync(new URL('./src/services/mercadoPago.ts',import.meta.url),'utf8').replaceAll('import.meta.env.VITE_FIREBASE_PROJECT_ID',"'fixture'");
 const exports={};const saved=new Map();let request=null;let commits=0;let orderReads=0;
-vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},require:name=>{
+vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k)||null,removeItem:k=>saved.delete(k)},require:name=>{
   assert.equal(name,'./deepSearch');return {identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v};
 },fetch:async(url,options={})=>{
   if(url==='/payments-config.json')return {status:404};
@@ -42,12 +42,12 @@ function cloudFixture(previousMode='test',options={}){
   if(options.order)order={...order,...options.order};
   const field=v=>typeof v==='string'?{stringValue:v}:typeof v==='boolean'?{booleanValue:v}:typeof v==='number'?{integerValue:String(v)}:Array.isArray(v)?{arrayValue:{values:v.map(field)}}:{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,v])=>[k,field(v)]))}};
   const decode=f=>f.stringValue??f.booleanValue??f.timestampValue??(f.integerValue!==undefined?Number(f.integerValue):f.arrayValue?f.arrayValue.values.map(decode):Object.fromEntries(Object.entries(f.mapValue.fields).map(([k,v])=>[k,decode(v)])));
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:out,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>cache.set(k,v),removeItem:k=>{removed.push(k);cache.delete(k);}},require:()=>({identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v}),fetch:async(url,options={})=>{
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:out,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)||null,removeItem:k=>{removed.push(k);cache.delete(k);}},require:()=>({identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v}),fetch:async(url,options={})=>{
     calls.push(url);
     if(url==='/payments-config.json')return {ok:true,json:async()=>({projectId:'fixture',apiBase:'https://buena-memoria-pagos.account.workers.dev',mode:'live'})};
     assert.equal(options.headers.Authorization,'Bearer token');
     if(url.endsWith(':commit')){
-      if(failure)return {ok:false,status:failure.status,json:async()=>({error:{status:failure.code}})};
+      if(failure)return {ok:false,status:failure.status,json:async()=>({error:{status:failure.code,message:failure.message}})};
       const write=JSON.parse(options.body).writes[0];assert.ok(write.update.name.includes('/mp_cloud_checkout_requests/owner'));
       assert.ok(!write.update.fields.paymentStatus);request=Object.fromEntries(Object.entries(write.update.fields).map(([k,v])=>[k,decode(v)]));commits++;return {ok:true};
     }
@@ -112,7 +112,7 @@ const cachedInvalid=cloudFixture('live');
 await assert.rejects(cachedInvalid.api.requestPurchase([{...campbell,stock:0}],customer),/no está disponible/);
 assert.equal(cachedInvalid.cache.has(cachedInvalid.api.purchaseKey),false,'a validation failure cannot leave a stale order cached');
 cachedInvalid.api.clearPurchase();
-assert.equal(cachedInvalid.cache.size,0);
+assert.equal(cachedInvalid.cache.has(cachedInvalid.api.purchaseKey),false);
 console.log('Order isolation regression passed: Tenebra $309 → Campbell $1,149, prices, delivery, cache cleanup and idempotent retries.');
 
 for(const status of ['queued','processing']){
@@ -139,3 +139,18 @@ for(const [status,code,expected] of [[403,'PERMISSION_DENIED',/Firebase rechazó
   assert.equal(rejected.commits,0);
 }
 console.log('Request diagnostics passed: exact cooldown, rolling daily quota, pending requests, delivery validation and distinct Firebase failures.');
+
+const privateFailure=cloudFixture('live',{books:[tenebra],failure:{status:403,code:'PERMISSION_DENIED',message:customer.email+' bearer-token-secret '+customer.phone}});
+await assert.rejects(privateFailure.api.requestPurchase([campbell],customer),/Firebase rechazó/);
+const diagnostics=privateFailure.api.paymentLogs();
+const denied=diagnostics.find(row=>row.operation==='firebase-commit');
+assert.equal(denied.httpStatus,403);assert.equal(denied.providerCode,'PERMISSION_DENIED');
+const persisted=privateFailure.cache.get(privateFailure.api.paymentLogKey);
+for(const secret of [customer.email,customer.name,customer.phone,'bearer-token-secret','Authorization','idToken'])assert.ok(!persisted.includes(secret),'logs must never store customer data, tokens or raw provider messages');
+assert.ok(cooldown.api.paymentLogs().some(row=>row.reason==='COOLDOWN'&&row.retryAfterSeconds>0));
+assert.ok(quota.api.paymentLogs().some(row=>row.reason==='DAILY_QUOTA'));
+for(let i=0;i<55;i++)await assert.rejects(privateFailure.api.requestPurchase([campbell],{...customer,name:'Ab'}));
+assert.equal(privateFailure.api.paymentLogs().length,50,'diagnostics must stay bounded');
+privateFailure.cache.set(privateFailure.api.paymentLogKey,'invalid JSON');
+assert.equal(privateFailure.api.paymentLogs().length,0,'damaged storage cannot break checkout');
+console.log('Payment logs passed: HTTP/provider status, cooldown/quota causes, persistence, 50-entry limit and no personal data or secrets.');
