@@ -5,7 +5,7 @@ export type Purchase = { id:string; items:Array<{id:string;title:string;unitCent
 const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
 export const purchaseKey=`mp-purchase:${project}`;
-let cloudConfiguration:Promise<{apiBase:string;collection:string}>|undefined;
+let cloudConfiguration:Promise<{apiBase:string;collection:string;mode?:'test'|'live'}>|undefined;
 async function paymentConfiguration(){
   cloudConfiguration??=fetch('/payments-config.json',{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(async r=>{
     if(r.status===404)return {apiBase:'',collection:'mp_checkout_requests'};
@@ -15,7 +15,9 @@ async function paymentConfiguration(){
     if(!config.apiBase)return {apiBase:'',collection:'mp_checkout_requests'};
     const url=new URL(config.apiBase);
     if(url.protocol!=='https:'||!url.hostname.endsWith('.workers.dev')||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw new Error('La dirección del servicio de pagos no es válida.');
-    return {apiBase:url.origin,collection:'mp_cloud_checkout_requests'};
+    const mode=config.mode??(url.hostname.startsWith('buena-memoria-pagos-sandbox.')?'test':'live');
+    if(!['test','live'].includes(mode))throw new Error('El entorno de pagos no es válido.');
+    return {apiBase:url.origin,collection:'mp_cloud_checkout_requests',mode};
   }).catch(e=>{cloudConfiguration=undefined;throw e;});
   return cloudConfiguration;
 }
@@ -23,7 +25,7 @@ async function cloudCall(path:string,body:object={}){
   const config=await paymentConfiguration();if(!config.apiBase)return;
   const auth=await identity();
   const r=await fetch(config.apiBase+path,{method:'POST',headers:{Authorization:'Bearer '+auth.idToken,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
-  if(!r.ok){const error=await r.json().catch(()=>({}));throw new Error(error.detail||'El servicio de pagos no respondió. Reintenta.');}
+  if(!r.ok){const error=await r.json().catch(()=>({}));throw Object.assign(new Error(error.detail||'El servicio de pagos no respondió. Reintenta.'),{status:r.status});}
 }
 type F={stringValue?:string;booleanValue?:boolean;integerValue?:string;timestampValue?:string;doubleValue?:number;mapValue?:{fields:Record<string,F>};arrayValue?:{values?:F[]}};
 function encode(value:unknown):F {
@@ -55,7 +57,10 @@ export async function purchaseStatus(orderId:string):Promise<{order:Purchase|nul
   // The owner rule deliberately denies nonexistent orders. Wait for the backend
   // to publish the ready request before reading the private order document.
   if(matching&&['queued','processing','error'].includes(status))return {order:null,message:String(request?.message||'Preparando tu pago. El servicio de la librería debe estar disponible.'),status};
-  if(config.apiBase)await cloudCall('/payments/orders/'+encodeURIComponent(orderId)+'/sync');
+  if(config.apiBase){
+    try{await cloudCall('/payments/orders/'+encodeURIComponent(orderId)+'/sync');}
+    catch(error){if((error as Error&{status?:number}).status===409)return {order:null,message:'Este pedido pertenece a otro entorno de pago. Selecciona «Revisar otro pedido» para preparar una compra nueva.',status:'error'};throw error;}
+  }
   const order=await read('mp_orders/'+encodeURIComponent(orderId));
   return {order:order as Purchase|null,message:order?.paymentStatus==='approved'?'Pago verificado con Mercado Pago.':matching?String(request?.message||''):'',status};
 }
@@ -65,7 +70,7 @@ export async function requestPurchase(books:Book[],customer:Delivery):Promise<st
   const old=await read(config.collection+'/'+auth.localId);
   if(old && ['queued','processing','ready'].includes(String(old.status))) {
     const existing=['queued','processing'].includes(String(old.status))?null:await read('mp_orders/'+old.orderId);
-    if(!existing || (existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
+    if(!existing || ((!config.mode||existing.mode===config.mode)&&existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
       const id=String(old.orderId);localStorage.setItem(purchaseKey,id);return id;
     }
   }

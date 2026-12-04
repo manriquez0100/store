@@ -1,4 +1,5 @@
 {
   "projectId": "store-ea555",
-  "apiBase": ""
+  "apiBase": "https://buena-memoria-pagos.manriquez010.workers.dev",
+  "mode": "live"
 }

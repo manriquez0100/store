@@ -17,7 +17,7 @@ export function MercadoPagoCheckout({books,onClose}:{books:Book[];onClose:()=>vo
   useEffect(()=>{
     if(!orderId)return;
     let live=true;let timer:ReturnType<typeof setTimeout>;
-    async function poll(){try{const state=await purchaseStatus(orderId);if(!live)return;setOrder(state.order);setMessage(state.message||'Preparando tu pago. El servicio de la librería debe estar disponible.');setError('');if(!state.order||!['approved','rejected','refunded','cancelled','charged_back','partially_refunded'].includes(state.order.paymentStatus))timer=setTimeout(poll,15000);}catch(cause){if(live){setError((cause as Error).message);timer=setTimeout(poll,30000);}}}
+    async function poll(){try{const state=await purchaseStatus(orderId);if(!live)return;setOrder(state.order);setMessage(state.message||'Preparando tu pago. El servicio de la librería debe estar disponible.');setError('');if(state.status!=='error'&&(!state.order||!['approved','rejected','refunded','cancelled','charged_back','partially_refunded'].includes(state.order.paymentStatus)))timer=setTimeout(poll,15000);}catch(cause){if(live){setError((cause as Error).message);timer=setTimeout(poll,30000);}}}
     poll();return()=>{live=false;clearTimeout(timer);};
   },[orderId,refresh]);
   const change=(key:keyof Delivery,value:string|boolean)=>setCustomer(c=>({...c,[key]:value}));
