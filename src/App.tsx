@@ -184,6 +184,7 @@ function App() {
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
+  const deepResultsQuery = useRef<string | null>(null);
 
   function refreshCatalog() {
     setRefreshing(true);
@@ -278,6 +279,17 @@ function App() {
   const searching = Boolean(query.trim());
   const pendingSearch = loading || query !== appliedQuery;
   useEffect(() => {
+    if (deepResultsQuery.current === null || pendingSearch || selectedId || cartOpen || appliedQuery !== deepResultsQuery.current) return;
+    deepResultsQuery.current = null;
+    const frame = requestAnimationFrame(() => {
+      const results = document.getElementById('catalog-results');
+      if (results) results.style.scrollMarginTop = `${(document.querySelector('.store-header')?.getBoundingClientRect().height || 0) + 12}px`;
+      results?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+      results?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingSearch, appliedQuery, selectedId, cartOpen]);
+  useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
     const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
     const observer = new IntersectionObserver(entries => {
@@ -324,12 +336,14 @@ function App() {
           </button>
           </div>
           {pendingSearch && <CatalogLoading />}
-          <DeepSearchPanel query={query} onResults={value => { setQuery(value); setAppliedQuery(value); setPage(1); refreshCatalog(); }} />
+          <DeepSearchPanel query={query} onResults={value => { deepResultsQuery.current = value; setLoading(true); setQuery(value); setAppliedQuery(value); setPage(1); refreshCatalog(); }} />
+          <div id="catalog-results" className="catalog-results" role="region" aria-label="Resultados del catálogo" tabIndex={-1}>
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map(book => <BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item => item.id === book.id)} />)}</div>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>{!searching && shelf === 'first-editions' ? 'La próxima primera edición puede ser la tuya.' : 'Que no esté aquí no significa que no exista.'}</h3><p>{!searching && shelf === 'first-editions' ? 'Aún no hay ejemplares con primera edición indicada en este estante. Cuéntanos qué obra o edición estás buscando.' : 'Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.'}</p><a className="primary-link" href={contactLink(`Hola, busco ${!searching && shelf === 'first-editions' ? 'una primera edición' : `«${query || 'un libro difícil de encontrar'}»`}. ¿Podrían ayudarme?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
+          </div>
         </div>
       </div>
     </section>

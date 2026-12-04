@@ -56,6 +56,15 @@ export function DeepSearchPanel({ query, onResults }: { query: string; onResults
   const [error, setError] = useState('');
   const [storageWarning, setStorageWarning] = useState(false);
   const onResultsRef = useRef(onResults); onResultsRef.current = onResults;
+  const shownResults = useRef<string | null>(null);
+  useEffect(() => {
+    if (row?.status !== 'terminado' || !row.requestId || shownResults.current === row.requestId) return;
+    const shownKey = `${requestKey}:shown-results`;
+    try { if (localStorage.getItem(shownKey) === row.requestId) return; } catch { /* use the in-memory guard */ }
+    shownResults.current = row.requestId;
+    try { localStorage.setItem(shownKey, row.requestId); } catch { /* storage unavailable */ }
+    onResultsRef.current(row.query);
+  }, [row?.status, row?.requestId]);
   useEffect(() => { if (!open) setTitle(query); }, [query, open]);
   useEffect(() => {
     let live = true; let timer: ReturnType<typeof setTimeout>;
@@ -92,7 +101,7 @@ export function DeepSearchPanel({ query, onResults }: { query: string; onResults
       <p>El aviso por WhatsApp lo prepara personalmente la librería. No es inmediato ni se envía automáticamente.</p>
       <button className="primary-link" disabled={busy}>{busy ? 'Guardando solicitud…' : 'Solicitar búsqueda'}</button>
     </form>}
-    {row && <div className="deep-search-state"><DeepSearchProgress row={row} />{Object.keys(row.failures || {}).length > 0 && <p>Algunas librerías no pudieron consultarse. Los resultados pueden ser parciales.</p>}{active(row) && <button type="button" disabled={busy || row.cancelRequested} onClick={async () => { setBusy(true); setError(''); try { await cancelDeepRequest(); setRow(current => current ? { ...current, cancelRequested: true } : current); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } }}>{row.cancelRequested ? 'Cancelación solicitada' : 'Cancelar búsqueda'}</button>}{row.status === 'terminado' && <button type="button" className="primary-link" onClick={() => onResultsRef.current(row.query)}>Ver resultados actualizados →</button>}
+    {row && <div className="deep-search-state"><DeepSearchProgress row={row} />{Object.keys(row.failures || {}).length > 0 && <p>Algunas librerías no pudieron consultarse. Los resultados pueden ser parciales.</p>}{active(row) && <button type="button" disabled={busy || row.cancelRequested} onClick={async () => { setBusy(true); setError(''); try { await cancelDeepRequest(); setRow(current => current ? { ...current, cancelRequested: true } : current); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } }}>{row.cancelRequested ? 'Cancelación solicitada' : 'Cancelar búsqueda'}</button>}{row.status === 'terminado' && <p>Los resultados de esta búsqueda se cargan automáticamente en el catálogo.</p>}
       <small>{storageWarning ? 'El navegador no permite guardar tu sesión. Mantén esta página abierta para conservar el acceso al avance.' : 'Puedes cerrar la página y volver desde este mismo navegador: conservaremos tu solicitud mientras no borres sus datos.'}{row.whatsappConsent ? ' También autorizaste un aviso manual por WhatsApp.' : ''}</small>
     </div>}
     {error && <p className="deep-error" role="alert">{error}</p>}
