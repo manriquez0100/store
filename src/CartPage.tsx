@@ -2,8 +2,8 @@ import type { Book } from './types';
 import { TicketBookImage } from './OxxoTicket';
 import { estimatedArrival, paymentAmount, paymentTotal } from './services/paymentInstructions';
 
-export function CartPage({ books, onRemove, onBrowse, onOpen, onCheckout, checking, error, problems, storageWarning }: {
-  books: Book[]; onRemove: (id: string) => void; onBrowse: () => void; onOpen: (id: string) => void;
+export function CartPage({ onMercadoPago, books, onRemove, onBrowse, onOpen, onCheckout, checking, error, problems, storageWarning }: {
+  onMercadoPago?: () => void; books: Book[]; onRemove: (id: string) => void; onBrowse: () => void; onOpen: (id: string) => void;
   onCheckout: () => void; checking: boolean; error: string; problems: Record<string, string>; storageWarning: string;
 }) {
   const total = paymentTotal(books);
@@ -16,7 +16,7 @@ export function CartPage({ books, onRemove, onBrowse, onOpen, onCheckout, checki
         <div className="cart-line-info"><button className="cart-title" onClick={() => onOpen(book.id)}>{book.title}</button><p>{book.author}</p><small>Llegada estimada: {estimatedArrival(book)}</small><small>1 ejemplar · Disponibilidad por confirmar</small>{problems[book.id] && <p className="cart-problem">{problems[book.id]}</p>}<button className="remove-book" disabled={checking} onClick={() => onRemove(book.id)} aria-label={`Quitar ${book.title} del carrito`}>Quitar del carrito</button></div>
         <div className="cart-line-subtotal"><small>Subtotal</small><strong>{paymentAmount(book) || 'Por confirmar'}</strong></div>
       </article>)}</div>
-      <aside className="cart-summary"><p className="eyebrow">Un ticket para tu selección</p><h2>Resumen del pedido</h2><div className="cart-summary-total"><span>{total ? 'Subtotal de referencia' : 'Total con envío'}</span><strong>{total || 'Por confirmar'}</strong></div><p>Actualizamos precios y disponibilidad al generar tu ticket. Los libros pueden llegar en fechas diferentes.</p><button className="cart-pay" disabled={checking} onClick={onCheckout}>{checking ? 'Confirmando libros…' : 'Pagar en OXXO →'}</button>{error && <p className="cart-problem" role="alert">{error}</p>}<p className="cart-local-note">Carrito de invitado, guardado en este navegador. Agregar un libro no reserva el ejemplar.</p></aside>
+      <aside className="cart-summary"><p className="eyebrow">Un ticket para tu selección</p><h2>Resumen del pedido</h2><div className="cart-summary-total"><span>{total ? 'Subtotal de referencia' : 'Total con envío'}</span><strong>{total || 'Por confirmar'}</strong></div><p>Actualizamos precios y disponibilidad al generar tu ticket. Los libros pueden llegar en fechas diferentes.</p><button className="cart-pay" disabled={checking} onClick={onCheckout}>{checking ? 'Confirmando libros…' : 'Pagar en OXXO →'}</button>{onMercadoPago && <button type="button" className="mp-cart" disabled={checking} onClick={onMercadoPago}>Pagar con Mercado Pago →</button>}{error && <p className="cart-problem" role="alert">{error}</p>}<p className="cart-local-note">Carrito de invitado, guardado en este navegador. Agregar un libro no reserva el ejemplar.</p></aside>
     </div>}
   </section>;
 }

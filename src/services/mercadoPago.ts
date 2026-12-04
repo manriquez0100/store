@@ -1,0 +1,54 @@
+import { identity, normalizeWhatsApp } from './deepSearch';
+import type { Book } from '../types';
+export type Delivery = { name:string; email:string; phone:string; street:string; number:string; interior:string; neighborhood:string; city:string; state:string; postalCode:string; references:string; country:string; consent:boolean };
+export type Purchase = { id:string; items:Array<{id:string;title:string;unitCents:number;delivery:string}>; totalCents:number; paymentStatus:string; fulfillmentStatus:string; checkoutUrl?:string; expiresAt?:string; mode:string; tracking?:string; carrier?:string };
+const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
+const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+export const purchaseKey=`mp-purchase:${project}`;
+type F={stringValue?:string;booleanValue?:boolean;integerValue?:string;timestampValue?:string;doubleValue?:number;mapValue?:{fields:Record<string,F>};arrayValue?:{values?:F[]}};
+function encode(value:unknown):F {
+  if(typeof value==='string')return {stringValue:value};
+  if(typeof value==='boolean')return {booleanValue:value};
+  if(typeof value==='number')return {integerValue:String(value)};
+  if(Array.isArray(value))return {arrayValue:{values:value.map(encode)}};
+  return {mapValue:{fields:Object.fromEntries(Object.entries(value as object).map(([k,v])=>[k,encode(v)]))}};
+}
+function decode(value:F):unknown {
+  if(value.mapValue)return Object.fromEntries(Object.entries(value.mapValue.fields).map(([k,v])=>[k,decode(v)]));
+  if(value.arrayValue)return (value.arrayValue.values||[]).map(decode);
+  return value.stringValue??value.booleanValue??value.timestampValue??value.doubleValue??(value.integerValue!==undefined?Number(value.integerValue):undefined);
+}
+async function read(path:string) {
+  const auth=await identity();
+  const r=await fetch(base+'/'+path,{cache:'no-store',headers:{Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000)});
+  if(r.status===404)return null;
+  if(!r.ok)throw new Error('No pudimos consultar tu pedido. Conserva este navegador y reintenta.');
+  const doc=await r.json();return Object.fromEntries(Object.entries(doc.fields as Record<string,F>).map(([k,v])=>[k,decode(v)]));
+}
+export async function purchaseStatus(orderId:string):Promise<{order:Purchase|null;message:string;status:string}> {
+  const auth=await identity();
+  const [order,request]=await Promise.all([read('mp_orders/'+encodeURIComponent(orderId)),read('mp_checkout_requests/'+auth.localId)]);
+  return {order:order as Purchase|null,message:request?.orderId===orderId?String(request.message||''): '',status:request?.orderId===orderId?String(request.status):'unknown'};
+}
+export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
+  const auth=await identity();
+  const old=await read('mp_checkout_requests/'+auth.localId);
+  if(old && ['queued','processing','ready'].includes(String(old.status))) {
+    const existing=await read('mp_orders/'+old.orderId);
+    if(!existing || (existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
+      const id=String(old.orderId);localStorage.setItem(purchaseKey,id);return id;
+    }
+  }
+  if(!books.length || books.length>20 || books.some(b=>b.stock<=0 || b.price<=0 || b.priceIncludesShipping!==true))throw new Error('Confirma disponibilidad y envío de todos los libros antes de pagar.');
+  const id=crypto.randomUUID();
+  const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
+  const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents:books.reduce((n,b)=>n+Math.round(b.price*100),0),customer:{...customer,phone:normalizeWhatsApp(customer.phone)},status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
+  if(sameWindow)fields.quotaAt={timestampValue:String(old!.quotaAt)};
+  const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/mp_checkout_requests/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})});
+  if(!r.ok)throw new Error('No pudimos preparar tu pedido. Espera un minuto antes de reintentar (máximo 10 por día).');
+  try {localStorage.setItem(purchaseKey,id);}catch{/* order remains in memory */}
+  return id;
+}
+export function checkoutUrl(value?:string):string|null {
+  try{const u=new URL(value||'');return u.protocol==='https:'&&['www.mercadopago.com.mx','sandbox.mercadopago.com.mx','www.mercadopago.com','sandbox.mercadopago.com'].includes(u.hostname)&&!u.username?u.href:null;}catch{return null;}
+}

@@ -3,6 +3,42 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /books/{book} { allow read: if true; }
     match /catalog_public_index/{bucket} { allow read: if true; }
+    match /mp_orders/{order} {
+      allow get: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /mp_checkout_requests/{owner} {
+      function ownsCheckout() { return request.auth != null && request.auth.uid == owner; }
+      function validCheckout() {
+        let d = request.resource.data;
+        let c = d.customer;
+        return d.keys().hasOnly(['ownerId','orderId','bookIds','expectedCents','customer','status','createdAt','updatedAt','quotaAt','requestCount'])
+          && d.ownerId == owner && d.orderId is string && d.orderId.matches('^[a-f0-9-]{36}$')
+          && d.bookIds is list && d.bookIds.size() >= 1 && d.bookIds.size() <= 20
+          && d.expectedCents is int && d.expectedCents > 0 && d.expectedCents <= 100000000
+          && d.status == 'queued' && d.createdAt == request.time && d.updatedAt == request.time
+          && d.requestCount is int && d.requestCount >= 1 && d.requestCount <= 10
+          && c is map && c.keys().hasOnly(['name','email','phone','street','number','interior','neighborhood','city','state','postalCode','references','country','consent'])
+          && c.name is string && c.name.size() >= 3 && c.name.size() <= 200
+          && c.email is string && c.email.size() <= 200 && c.email.matches('^[^ @]+@[^ @]+[.][^ @]+$')
+          && c.phone is string && c.phone.matches('^[+][0-9]{10,15}$')
+          && c.street is string && c.street.size() > 0 && c.street.size() <= 200
+          && c.number is string && c.number.size() > 0 && c.number.size() <= 200
+          && c.interior is string && c.interior.size() <= 80
+          && c.neighborhood is string && c.neighborhood.size() > 0 && c.neighborhood.size() <= 200
+          && c.city is string && c.city.size() > 0 && c.city.size() <= 200
+          && c.state is string && c.state.size() > 0 && c.state.size() <= 200
+          && c.postalCode is string && c.postalCode.matches('^[0-9]{5}$')
+          && c.references is string && c.references.size() <= 300
+          && c.country == 'MX' && c.consent == true;
+      }
+      allow get: if ownsCheckout();
+      allow create: if ownsCheckout() && validCheckout() && request.resource.data.quotaAt == request.time && request.resource.data.requestCount == 1;
+      allow update: if ownsCheckout() && resource.data.status in ['ready','error'] && validCheckout()
+        && request.resource.data.orderId != resource.data.orderId
+        && request.time >= resource.data.createdAt + duration.value(60, 's')
+        && ((request.time < resource.data.quotaAt + duration.value(24,'h') && request.resource.data.quotaAt == resource.data.quotaAt && request.resource.data.requestCount == resource.data.requestCount + 1)
+        || (request.time >= resource.data.quotaAt + duration.value(24,'h') && request.resource.data.quotaAt == request.time && request.resource.data.requestCount == 1));
+    }
     match /solicitudes_busqueda/{owner} {
       function owns() { return request.auth != null && request.auth.uid == owner; }
       function newRequest() {
