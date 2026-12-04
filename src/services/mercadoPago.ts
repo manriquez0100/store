@@ -27,8 +27,14 @@ async function read(path:string) {
 }
 export async function purchaseStatus(orderId:string):Promise<{order:Purchase|null;message:string;status:string}> {
   const auth=await identity();
-  const [order,request]=await Promise.all([read('mp_orders/'+encodeURIComponent(orderId)),read('mp_checkout_requests/'+auth.localId)]);
-  return {order:order as Purchase|null,message:request?.orderId===orderId?String(request.message||''): '',status:request?.orderId===orderId?String(request.status):'unknown'};
+  const request=await read('mp_checkout_requests/'+auth.localId);
+  const matching=request?.orderId===orderId;
+  const status=matching?String(request.status):'unknown';
+  // The owner rule deliberately denies nonexistent orders. Wait for the backend
+  // to publish the ready request before reading the private order document.
+  if(matching&&['queued','processing','error'].includes(status))return {order:null,message:String(request.message||'Preparando tu pago. El servicio de la librería debe estar disponible.'),status};
+  const order=await read('mp_orders/'+encodeURIComponent(orderId));
+  return {order:order as Purchase|null,message:order?.paymentStatus==='approved'?'Pago verificado con Mercado Pago.':matching?String(request.message||''):'',status};
 }
 export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
   const auth=await identity();

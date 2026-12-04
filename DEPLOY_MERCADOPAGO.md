@@ -32,3 +32,5 @@ Cuando pase, cierra la instancia anterior del backend y ejecuta `Scrapper/start_
 - Los Webhooks públicos aún necesitan un receptor HTTPS independiente. El modo local usa conciliación por API; no publicar todo el puerto 8000 ni las rutas administrativas.
 
 La activación de credenciales de producción en Mercado Pago no equivale a una prueba de pago acreditado. No se ha realizado un cargo real como parte de esta actualización.
+
+Sandbox acreditado el 3 de diciembre de 2026: compra desde localhost por $479.00 MXN, tarjeta oficial de prueba terminada en 0366. La API de Orders confirmó `processed/accredited`; la tienda local mostró «Pago confirmado» y el panel vendedor «1 pagos por atender», marcado PRUEBA. Pedido `b2437a39-c20d-4744-b4db-8ed840e2b4b7`. Falta validar el regreso automático en el sitio público después del despliegue; no se probó entrega de correo ni permiso de notificaciones de escritorio.
