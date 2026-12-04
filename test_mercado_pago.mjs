@@ -18,7 +18,7 @@ assert.equal(exports.checkoutUrl('https://evil.test/pay'),null);
 assert.equal(exports.checkoutUrl('http://www.mercadopago.com.mx/pay'),null);
 assert.equal(exports.checkoutUrl('https://www.mercadopago.com.mx.evil.test/pay'),null);
 assert.ok(exports.checkoutUrl('https://sandbox.mercadopago.com.mx/checkout/v1/redirect'));
-const customer={name:'QA',phone:'4771234567',email:'qa@example.test',consent:true};
+const customer={name:'Cliente QA',phone:'4771234567',email:'qa@example.test',street:'Calle de prueba',number:'123',interior:'',neighborhood:'Centro',city:'CDMX',state:'CDMX',postalCode:'06000',references:'',country:'MX',consent:true};
 await assert.rejects(exports.requestPurchase([{id:'b',stock:0,price:123.45,priceIncludesShipping:true}],customer),/no está disponible/);
 const id=await exports.requestPurchase([{id:'b',stock:1,price:123.45,priceIncludesShipping:true}],customer);
 assert.ok(saved.has(exports.purchaseKey));assert.equal(commits,1);
@@ -31,12 +31,12 @@ assert.equal(await exports.requestPurchase([{id:'b',stock:1,price:123.45}],custo
 console.log('Mercado Pago frontend checks passed: private requests, exact cents, stock, trusted URLs and pending-order recovery.');
 
 function cloudFixture(previousMode='test',options={}){
-  const out={};const calls=[];const cache=new Map();const removed=[];let commits=0;
+  const out={};const calls=[];const cache=new Map();const removed=[];const failure=options.failure;let commits=0;
   const priorId='11111111-1111-4111-8111-111111111111';
   const priorBooks=options.books||[{id:'b',title:'Libro',stock:1,price:123.45}];
   const total=priorBooks.reduce((n,b)=>n+Math.round(b.price*100),0);
   const delivery={...customer,phone:'+52'+customer.phone};
-  let request={ownerId:'owner',orderId:priorId,bookIds:priorBooks.map(b=>b.id),expectedCents:total,customer:delivery,status:options.status||'ready',quotaAt:new Date().toISOString(),requestCount:1};
+  let request={ownerId:'owner',orderId:priorId,bookIds:priorBooks.map(b=>b.id),expectedCents:total,customer:delivery,status:options.status||'ready',createdAt:options.createdAt||new Date(Date.now()-120000).toISOString(),quotaAt:options.quotaAt||new Date().toISOString(),requestCount:options.requestCount||1};
   cache.set('mp-purchase:fixture',priorId);
   let order={id:priorId,items:priorBooks.map(b=>({id:b.id,title:b.title,unitCents:Math.round(b.price*100)})),totalCents:total,customer:delivery,mode:previousMode,paymentStatus:'pending',expiresAt:new Date(Date.now()+600000).toISOString()};
   if(options.order)order={...order,...options.order};
@@ -47,6 +47,7 @@ function cloudFixture(previousMode='test',options={}){
     if(url==='/payments-config.json')return {ok:true,json:async()=>({projectId:'fixture',apiBase:'https://buena-memoria-pagos.account.workers.dev',mode:'live'})};
     assert.equal(options.headers.Authorization,'Bearer token');
     if(url.endsWith(':commit')){
+      if(failure)return {ok:false,status:failure.status,json:async()=>({error:{status:failure.code}})};
       const write=JSON.parse(options.body).writes[0];assert.ok(write.update.name.includes('/mp_cloud_checkout_requests/owner'));
       assert.ok(!write.update.fields.paymentStatus);request=Object.fromEntries(Object.entries(write.update.fields).map(([k,v])=>[k,decode(v)]));commits++;return {ok:true};
     }
@@ -83,7 +84,7 @@ assert.equal(catalogCheckout.commits,1,'published books can proceed even with le
 console.log('Catalog checkout passed: published price accepted, unavailable books and invalid prices remain blocked.');
 
 const campbell={id:'campbell',title:'El héroe de las mil caras',stock:1,price:1149};
-for(const status of ['ready','queued','processing']){
+for(const status of ['ready']){
   const scenario=cloudFixture('live',{books:[tenebra],status});
   const newId=await scenario.api.requestPurchase([campbell],customer);
   assert.notEqual(newId,scenario.priorId,'switching from Tenebra to Campbell must never recover the old order');
@@ -112,4 +113,29 @@ await assert.rejects(cachedInvalid.api.requestPurchase([{...campbell,stock:0}],c
 assert.equal(cachedInvalid.cache.has(cachedInvalid.api.purchaseKey),false,'a validation failure cannot leave a stale order cached');
 cachedInvalid.api.clearPurchase();
 assert.equal(cachedInvalid.cache.size,0);
-console.log('Order isolation regression passed: Tenebra $309 → Campbell $1,149, queued/processing/ready, prices, delivery, cache cleanup and idempotent retries.');
+console.log('Order isolation regression passed: Tenebra $309 → Campbell $1,149, prices, delivery, cache cleanup and idempotent retries.');
+
+for(const status of ['queued','processing']){
+  const pending=cloudFixture('live',{books:[tenebra],status});
+  await assert.rejects(pending.api.requestPurchase([campbell],customer),/Hay otro pedido preparándose/);
+  assert.equal(pending.commits,0,'a different cart cannot overwrite a request still being processed');
+  assert.equal(pending.cache.has(pending.api.purchaseKey),false);
+}
+const cooldown=cloudFixture('live',{books:[tenebra],createdAt:new Date().toISOString()});
+await assert.rejects(cooldown.api.requestPurchase([campbell],customer),/Espera [0-9]+ segundos/);
+assert.equal(cooldown.commits,0);
+const quota=cloudFixture('live',{books:[tenebra],requestCount:10});
+await assert.rejects(quota.api.requestPurchase([campbell],customer),/límite de 10 pedidos nuevos en 24 horas/);
+assert.equal(quota.commits,0);
+const quotaExpired=cloudFixture('live',{books:[tenebra],requestCount:10,quotaAt:new Date(Date.now()-86401000).toISOString()});
+assert.ok(await quotaExpired.api.requestPurchase([campbell],customer));
+assert.equal(quotaExpired.request.requestCount,1);
+const invalidDelivery=cloudFixture('live');
+await assert.rejects(invalidDelivery.api.requestPurchase([campbell],{...customer,name:'Ab'}),/nombre completo/);
+assert.equal(invalidDelivery.calls.length,0,'invalid delivery data is rejected before any Firebase request');
+for(const [status,code,expected] of [[403,'PERMISSION_DENIED',/Firebase rechazó/],[429,'RESOURCE_EXHAUSTED',/capacidad/],[401,'UNAUTHENTICATED',/sesión de compra caducó/],[500,'INTERNAL',/guardar la solicitud/]]){
+  const rejected=cloudFixture('live',{books:[tenebra],failure:{status,code}});
+  await assert.rejects(rejected.api.requestPurchase([campbell],customer),expected);
+  assert.equal(rejected.commits,0);
+}
+console.log('Request diagnostics passed: exact cooldown, rolling daily quota, pending requests, delivery validation and distinct Firebase failures.');

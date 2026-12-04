@@ -91,12 +91,35 @@ function sameCustomer(value:unknown,customer:Delivery):boolean {
   return Object.entries(customer).every(([key,current])=>typeof current==='string'
     ? String(previous[key]??'').trim()===current.trim():previous[key]===current);
 }
+function validateDelivery(customer:Delivery):void {
+  const required:Array<[keyof Delivery,string]>=[['name','nombre completo'],['email','correo electrónico'],['phone','teléfono'],['street','calle'],['number','número exterior'],['neighborhood','colonia'],['city','ciudad o municipio'],['state','estado'],['postalCode','código postal']];
+  for(const [key,label] of required){const value=customer[key];if(typeof value!=='string'||!value.trim()||value.length>200)throw new Error(`Revisa tu ${label}.`);}
+  if(customer.name.trim().length<3)throw new Error('Escribe tu nombre completo (al menos 3 caracteres).');
+  if(!/^[^ @]+@[^ @]+[.][^ @]+$/.test(customer.email))throw new Error('Revisa tu correo electrónico.');
+  if(!/^[+][0-9]{10,15}$/.test(customer.phone))throw new Error('Escribe un teléfono de 10 dígitos o incluye el código de país.');
+  if(!/^[0-9]{5}$/.test(customer.postalCode))throw new Error('Escribe los 5 dígitos de tu código postal.');
+  if(typeof customer.interior!=='string'||customer.interior.length>80||typeof customer.references!=='string'||customer.references.length>300)throw new Error('Acorta el interior o las referencias de entrega.');
+  if(customer.country!=='MX'||customer.consent!==true)throw new Error('Confirma tus datos de entrega en México y autoriza su uso para esta compra.');
+}
+function checkNewRequest(previous:Record<string,unknown>|null):void {
+  if(!previous)return;
+  if(!['ready','error'].includes(String(previous.status)))throw new Error('Hay otro pedido preparándose en este navegador. Espera a que termine su preparación antes de iniciar uno nuevo.');
+  const quotaAt=Date.parse(String(previous.quotaAt));
+  if(Date.now()<quotaAt+86400000&&Number(previous.requestCount)>=10){
+    const available=new Date(quotaAt+86400000).toLocaleString('es-MX',{timeZone:'America/Mexico_City'});
+    throw new Error(`Llegaste al límite de 10 pedidos nuevos en 24 horas en este navegador. Podrás preparar otro a partir de ${available}, hora del centro de México.`);
+  }
+  const remaining=Math.ceil((Date.parse(String(previous.createdAt))+60000-Date.now())/1000);
+  if(remaining>0)throw new Error(`Espera ${remaining} segundos para preparar un pedido nuevo. El pedido anterior sigue guardado; no has alcanzado el límite diario.`);
+}
 export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
   clearPurchase();
   const problems=purchaseProblems(books);
   if(problems.length)throw new Error(problems.join(' '));
   const expectedCents=books.reduce((n,book)=>n+Math.round(book.price*100),0);
-  const delivery={...customer,phone:normalizeWhatsApp(customer.phone)};
+  if(!Number.isSafeInteger(expectedCents)||expectedCents<=0||expectedCents>100000000)throw new Error('El importe de la compra no es válido. Revisa tu selección.');
+  const delivery={...customer,...Object.fromEntries(Object.entries(customer).map(([key,value])=>[key,typeof value==='string'?value.trim():value])),phone:normalizeWhatsApp(customer.phone)} as Delivery;
+  validateDelivery(delivery);
   const auth=await identity();
   const config=await paymentConfiguration();
   const old=await read(config.collection+'/'+auth.localId);
@@ -106,12 +129,23 @@ export async function requestPurchase(books:Book[],customer:Delivery):Promise<st
       const id=String(old.orderId);try{localStorage.setItem(purchaseKey,id);}catch{/* order remains in memory */}return id;
     }
   }
+  checkNewRequest(old);
   const id=crypto.randomUUID();
   const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
   const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents,customer:delivery,status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
   if(sameWindow)fields.quotaAt={timestampValue:String(old!.quotaAt)};
   const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/${config.collection}/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})});
-  if(!r.ok)throw new Error('No pudimos preparar tu pedido. Espera un minuto antes de reintentar (máximo 10 por día).');
+  if(!r.ok){
+    const failure=await r.json().catch(()=>({}));
+    if(r.status===403||failure.error?.status==='PERMISSION_DENIED'){
+      // A second tab may have changed the request after our first read.
+      checkNewRequest(await read(config.collection+'/'+auth.localId));
+      throw new Error('Firebase rechazó la solicitud de compra. Revisa tus datos y recarga la página; si continúa, contacta a la librería.');
+    }
+    if(r.status===429||failure.error?.status==='RESOURCE_EXHAUSTED')throw new Error('El servicio de pedidos alcanzó temporalmente su capacidad. Reintenta más tarde.');
+    if(r.status===401)throw new Error('Tu sesión de compra caducó. Recarga la página y vuelve a intentarlo.');
+    throw new Error('No pudimos guardar la solicitud de compra. Reintenta en unos momentos.');
+  }
   try {localStorage.setItem(purchaseKey,id);}catch{/* order remains in memory */}
   return id;
 }
