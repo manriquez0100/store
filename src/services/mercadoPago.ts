@@ -5,6 +5,9 @@ export type Purchase = { id:string; items:Array<{id:string;title:string;unitCent
 const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
 export const purchaseKey=`mp-purchase:${project}`;
+export function clearPurchase(){
+  try{localStorage.removeItem(purchaseKey);}catch{/* storage may be unavailable */}
+}
 let cloudConfiguration:Promise<{apiBase:string;collection:string;mode?:'test'|'live'}>|undefined;
 async function paymentConfiguration(){
   cloudConfiguration??=fetch('/payments-config.json',{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(async r=>{
@@ -66,6 +69,7 @@ export async function purchaseStatus(orderId:string):Promise<{order:Purchase|nul
 }
 export function purchaseProblems(books:Book[]):string[] {
   if(!books.length || books.length>20)return ['Selecciona entre 1 y 20 libros distintos.'];
+  if(new Set(books.map(book=>book.id)).size!==books.length)return ['Selecciona un ejemplar de cada libro.'];
   return books.flatMap(book=>{
     const title=book.title||'Este libro';
     if(!Number.isFinite(book.stock)||book.stock<=0)return [`${title}: este ejemplar no está disponible.`];
@@ -73,21 +77,38 @@ export function purchaseProblems(books:Book[]):string[] {
     return [];
   });
 }
+function sameBookIds(ids:unknown,books:Book[]):boolean {
+  return Array.isArray(ids)&&ids.length===books.length&&new Set(ids).size===books.length&&books.every(book=>ids.includes(book.id));
+}
+export function orderMatchesSelection(order:Purchase,books:Book[]):boolean {
+  return Array.isArray(order.items)&&sameBookIds(order.items.map(item=>item.id),books)
+    &&order.totalCents===books.reduce((n,book)=>n+Math.round(book.price*100),0)
+    &&books.every(book=>order.items.some(item=>item.id===book.id&&item.unitCents===Math.round(book.price*100)));
+}
+function sameCustomer(value:unknown,customer:Delivery):boolean {
+  if(!value||typeof value!=='object')return false;
+  const previous=value as Record<string,unknown>;
+  return Object.entries(customer).every(([key,current])=>typeof current==='string'
+    ? String(previous[key]??'').trim()===current.trim():previous[key]===current);
+}
 export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
+  clearPurchase();
+  const problems=purchaseProblems(books);
+  if(problems.length)throw new Error(problems.join(' '));
+  const expectedCents=books.reduce((n,book)=>n+Math.round(book.price*100),0);
+  const delivery={...customer,phone:normalizeWhatsApp(customer.phone)};
   const auth=await identity();
   const config=await paymentConfiguration();
   const old=await read(config.collection+'/'+auth.localId);
-  if(old && ['queued','processing','ready'].includes(String(old.status))) {
+  if(old && sameBookIds(old.bookIds,books) && old.expectedCents===expectedCents && sameCustomer(old.customer,delivery) && ['queued','processing','ready'].includes(String(old.status))) {
     const existing=['queued','processing'].includes(String(old.status))?null:await read('mp_orders/'+old.orderId);
-    if(!existing || ((!config.mode||existing.mode===config.mode)&&existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
-      const id=String(old.orderId);localStorage.setItem(purchaseKey,id);return id;
+    if((!existing && ['queued','processing'].includes(String(old.status))) || (existing && orderMatchesSelection(existing as Purchase,books) && sameCustomer(existing.customer,delivery) && (!config.mode||existing.mode===config.mode)&&existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
+      const id=String(old.orderId);try{localStorage.setItem(purchaseKey,id);}catch{/* order remains in memory */}return id;
     }
   }
-  const problems=purchaseProblems(books);
-  if(problems.length)throw new Error(problems.join(' '));
   const id=crypto.randomUUID();
   const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
-  const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents:books.reduce((n,b)=>n+Math.round(b.price*100),0),customer:{...customer,phone:normalizeWhatsApp(customer.phone)},status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
+  const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents,customer:delivery,status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
   if(sameWindow)fields.quotaAt={timestampValue:String(old!.quotaAt)};
   const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/${config.collection}/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})});
   if(!r.ok)throw new Error('No pudimos preparar tu pedido. Espera un minuto antes de reintentar (máximo 10 por día).');

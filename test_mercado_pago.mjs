@@ -5,7 +5,7 @@ import ts from 'typescript';
 import {webcrypto} from 'node:crypto';
 const source=readFileSync(new URL('./src/services/mercadoPago.ts',import.meta.url),'utf8').replaceAll('import.meta.env.VITE_FIREBASE_PROJECT_ID',"'fixture'");
 const exports={};const saved=new Map();let request=null;let commits=0;let orderReads=0;
-vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>saved.set(k,v)},require:name=>{
+vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},require:name=>{
   assert.equal(name,'./deepSearch');return {identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v};
 },fetch:async(url,options={})=>{
   if(url==='/payments-config.json')return {status:404};
@@ -27,17 +27,22 @@ const waiting=await exports.purchaseStatus(id);
 assert.equal(waiting.order,null);assert.equal(waiting.status,'queued');
 assert.match(waiting.message,/Preparando/);
 assert.equal(orderReads,readsBeforeWaiting,'queued requests do not read an order that does not exist yet');
-assert.equal(await exports.requestPurchase([{id:'b2',stock:1,price:500}],customer),id,'existing pending order is recovered');assert.equal(commits,1);
+assert.equal(await exports.requestPurchase([{id:'b',stock:1,price:123.45}],customer),id,'the same queued selection is recovered');assert.equal(commits,1);
 console.log('Mercado Pago frontend checks passed: private requests, exact cents, stock, trusted URLs and pending-order recovery.');
 
-function cloudFixture(previousMode='test'){
-  const out={};const calls=[];let commits=0;
+function cloudFixture(previousMode='test',options={}){
+  const out={};const calls=[];const cache=new Map();const removed=[];let commits=0;
   const priorId='11111111-1111-4111-8111-111111111111';
-  let request={ownerId:'owner',orderId:priorId,status:'ready',quotaAt:new Date().toISOString(),requestCount:1};
-  let order={id:priorId,mode:previousMode,paymentStatus:'pending',expiresAt:new Date(Date.now()+600000).toISOString()};
+  const priorBooks=options.books||[{id:'b',title:'Libro',stock:1,price:123.45}];
+  const total=priorBooks.reduce((n,b)=>n+Math.round(b.price*100),0);
+  const delivery={...customer,phone:'+52'+customer.phone};
+  let request={ownerId:'owner',orderId:priorId,bookIds:priorBooks.map(b=>b.id),expectedCents:total,customer:delivery,status:options.status||'ready',quotaAt:new Date().toISOString(),requestCount:1};
+  cache.set('mp-purchase:fixture',priorId);
+  let order={id:priorId,items:priorBooks.map(b=>({id:b.id,title:b.title,unitCents:Math.round(b.price*100)})),totalCents:total,customer:delivery,mode:previousMode,paymentStatus:'pending',expiresAt:new Date(Date.now()+600000).toISOString()};
+  if(options.order)order={...order,...options.order};
   const field=v=>typeof v==='string'?{stringValue:v}:typeof v==='boolean'?{booleanValue:v}:typeof v==='number'?{integerValue:String(v)}:Array.isArray(v)?{arrayValue:{values:v.map(field)}}:{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,v])=>[k,field(v)]))}};
   const decode=f=>f.stringValue??f.booleanValue??f.timestampValue??(f.integerValue!==undefined?Number(f.integerValue):f.arrayValue?f.arrayValue.values.map(decode):Object.fromEntries(Object.entries(f.mapValue.fields).map(([k,v])=>[k,decode(v)])));
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:out,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem(){}},require:()=>({identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v}),fetch:async(url,options={})=>{
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:out,URL,AbortSignal,crypto:webcrypto,localStorage:{setItem:(k,v)=>cache.set(k,v),removeItem:k=>{removed.push(k);cache.delete(k);}},require:()=>({identity:async()=>({localId:'owner',idToken:'token'}),normalizeWhatsApp:v=>'+52'+v}),fetch:async(url,options={})=>{
     calls.push(url);
     if(url==='/payments-config.json')return {ok:true,json:async()=>({projectId:'fixture',apiBase:'https://buena-memoria-pagos.account.workers.dev',mode:'live'})};
     assert.equal(options.headers.Authorization,'Bearer token');
@@ -45,13 +50,13 @@ function cloudFixture(previousMode='test'){
       const write=JSON.parse(options.body).writes[0];assert.ok(write.update.name.includes('/mp_cloud_checkout_requests/owner'));
       assert.ok(!write.update.fields.paymentStatus);request=Object.fromEntries(Object.entries(write.update.fields).map(([k,v])=>[k,decode(v)]));commits++;return {ok:true};
     }
-    if(url.endsWith('/payments/prepare')){order={id:request.orderId,mode:'live',paymentStatus:'pending'};request.status='ready';return {ok:true};}
+    if(url.endsWith('/payments/prepare')){order={id:request.orderId,items:request.bookIds.map(id=>({id,title:id==='campbell'?'El héroe de las mil caras':'Libro',unitCents:request.expectedCents})),totalCents:request.expectedCents,customer:request.customer,mode:'live',paymentStatus:'pending'};request.status='ready';return {ok:true};}
     if(url.endsWith('/sync'))return order.mode==='live'?{ok:true}:{ok:false,status:409,json:async()=>({detail:'Pedido de otro entorno.'})};
     if(url.endsWith('/mp_cloud_checkout_requests/owner'))return {ok:true,json:async()=>({fields:field(request).mapValue.fields})};
     if(url.includes('/mp_orders/'))return {ok:true,json:async()=>({fields:field(order).mapValue.fields})};
     throw new Error('Unexpected cloud URL: '+url);
   }});
-  return {api:out,calls,priorId,get commits(){return commits;}};
+  return {api:out,calls,priorId,cache,removed,get request(){return request;},get commits(){return commits;}};
 }
 const cloud=cloudFixture();
 const liveId=await cloud.api.requestPurchase([{id:'b',stock:1,price:123.45,priceIncludesShipping:true}],customer);
@@ -76,3 +81,35 @@ const catalogCheckout=cloudFixture();
 assert.ok(await catalogCheckout.api.requestPurchase([tenebra],customer));
 assert.equal(catalogCheckout.commits,1,'published books can proceed even with legacy shipping metadata');
 console.log('Catalog checkout passed: published price accepted, unavailable books and invalid prices remain blocked.');
+
+const campbell={id:'campbell',title:'El héroe de las mil caras',stock:1,price:1149};
+for(const status of ['ready','queued','processing']){
+  const scenario=cloudFixture('live',{books:[tenebra],status});
+  const newId=await scenario.api.requestPurchase([campbell],customer);
+  assert.notEqual(newId,scenario.priorId,'switching from Tenebra to Campbell must never recover the old order');
+  assert.equal(scenario.request.expectedCents,114900);
+  assert.deepEqual(Array.from(scenario.request.bookIds),['campbell']);
+  assert.equal(scenario.cache.get(scenario.api.purchaseKey),newId,'saved recovery key is replaced with the new order');
+  assert.ok(scenario.removed.includes(scenario.api.purchaseKey),'old recovery cache is removed before preparing');
+  assert.equal(scenario.commits,1);
+  const prepared=await scenario.api.purchaseStatus(newId);
+  assert.equal(prepared.order.totalCents,114900);
+  assert.equal(prepared.order.items[0].id,'campbell');
+  assert.ok(scenario.api.orderMatchesSelection(prepared.order,[campbell]));
+  assert.ok(!scenario.api.orderMatchesSelection(prepared.order,[tenebra]));
+}
+const changedPrice=cloudFixture('live',{books:[campbell]});
+assert.notEqual(await changedPrice.api.requestPurchase([{...campbell,price:1199}],customer),changedPrice.priorId);
+const samePriceDifferentBook=cloudFixture('live',{books:[campbell]});
+assert.notEqual(await samePriceDifferentBook.api.requestPurchase([{...campbell,id:'different'}],customer),samePriceDifferentBook.priorId);
+const changedDelivery=cloudFixture('live',{books:[campbell]});
+assert.notEqual(await changedDelivery.api.requestPurchase([campbell],{...customer,name:'Otra persona'}),changedDelivery.priorId);
+const unchangedQueued=cloudFixture('live',{books:[campbell],status:'queued'});
+assert.equal(await unchangedQueued.api.requestPurchase([campbell],customer),unchangedQueued.priorId);
+assert.equal(unchangedQueued.commits,0,'retrying the same in-progress selection creates no duplicate request');
+const cachedInvalid=cloudFixture('live');
+await assert.rejects(cachedInvalid.api.requestPurchase([{...campbell,stock:0}],customer),/no está disponible/);
+assert.equal(cachedInvalid.cache.has(cachedInvalid.api.purchaseKey),false,'a validation failure cannot leave a stale order cached');
+cachedInvalid.api.clearPurchase();
+assert.equal(cachedInvalid.cache.size,0);
+console.log('Order isolation regression passed: Tenebra $309 → Campbell $1,149, queued/processing/ready, prices, delivery, cache cleanup and idempotent retries.');
