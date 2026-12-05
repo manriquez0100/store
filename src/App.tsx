@@ -186,7 +186,6 @@ function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
-  const currentQuery=useRef(query);currentQuery.current=query;
   const [selectedId, setSelectedId] = useState<string | null>(selectedBookId);
   const [selectionVersion, setSelectionVersion] = useState(selectionSeed);
   const [page, setPage] = useState(1);
@@ -199,12 +198,13 @@ function App() {
   const [categories, setCategories] = useState<string[]>([]);
   const [detailBook, setDetailBook] = useState<Book | null>(null);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
+  const currentQuery=useRef(appliedQuery);currentQuery.current=appliedQuery;
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
   const deepResultsQuery = useRef<string | null>(null);
 
   function refreshCatalog() {
-    if(!query.trim()){setSelectionVersion(selectionSeed());setPage(1);}
+    if(!appliedQuery.trim()){setSelectionVersion(selectionSeed());setPage(1);}
     setRefreshing(true);
     setRefreshVersion(version => version + 1);
   }
@@ -214,11 +214,6 @@ function App() {
     addEventListener('hashchange', onHashChange);
     return () => removeEventListener('hashchange', onHashChange);
   }, []);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => { setAppliedQuery(query); setPage(1); }, 350);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   useEffect(() => {
     if (selectedId || cartOpen) return;
@@ -282,22 +277,18 @@ function App() {
       ...categories.map((category) => ({ label: category, search: category })),
     ];
   }, [categories]);
-  const normalizedQuery = query.trim().toLocaleLowerCase('es-MX');
+  const normalizedQuery = appliedQuery.trim().toLocaleLowerCase('es-MX');
   const openBook = (id: string) => { location.hash = `/libro/${id}`; setCartOpen(false); setSelectedId(id); scrollTo({ top: 0, behavior: 'instant' }); };
   const openCart = () => { location.hash = '/carrito'; setSelectedId(null); setCartOpen(true); scrollTo({ top: 0, behavior: 'instant' }); };
   const addToCart = (book: Book) => { setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, book)); setCartProblems({}); openCart(); };
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
   const goHome = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
-  const beginSearch = (value: string) => {
-    setQuery(value);
-    if (selectedId || cartOpen) { location.hash = ''; setSelectedId(null); setCartOpen(false); }
-    scrollTo({ top: 0, behavior: 'instant' });
-  };
-  const submitSearch = () => { if (selectedId || cartOpen) { location.hash = ''; setSelectedId(null); setCartOpen(false); } setAppliedQuery(query); setPage(1); refreshCatalog(); scrollTo({ top: 0, behavior: 'instant' }); };
+  const beginSearch = (value: string) => { setQuery(value); };
+  const submitSearch = () => { if (selectedId || cartOpen) { location.hash = ''; setSelectedId(null); setCartOpen(false); } setAppliedQuery(query.trim()); setPage(1); setRefreshing(true); setRefreshVersion(version => version + 1); scrollTo({ top: 0, behavior: 'instant' }); };
   const backToResults = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); scrollTo({ top: 0, behavior: 'instant' }); };
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
-  const searching = Boolean(query.trim());
-  const pendingSearch = loading || query !== appliedQuery;
+  const searching = Boolean(appliedQuery.trim());
+  const pendingSearch = loading;
   function startWorldQuery(value:string){
     setQuery(value);setAppliedQuery(value);setPage(1);
     if(selectedId||cartOpen){location.hash='';setSelectedId(null);setCartOpen(false);}
@@ -312,7 +303,7 @@ function App() {
     catch(cause){setWorldError((cause as Error).message);}finally{setWorldBusy(false);}
   }
   async function receiveWorldResults(row:DeepRequest){
-    if(row.query.trim()!==query.trim()||selectedId||cartOpen)return;
+    if(row.query.trim()!==appliedQuery.trim()||selectedId||cartOpen)return;
     if(streamBooks.current.requestId!==row.requestId)streamBooks.current={requestId:row.requestId,query:row.query,books:new Map(),pending:new Set()};
     const stream=streamBooks.current;
     const ids=(row.resultIds||[]).filter(id=>!stream.books.has(id)&&!stream.pending.has(id));
@@ -378,9 +369,9 @@ function App() {
           </div>
         </aside>
         <div className="catalog-content" aria-busy={pendingSearch}>
-          <div className="catalog-top"><div><p className="eyebrow">{searching ? 'Tu búsqueda, aquí mismo' : 'Un estante abierto al mundo'}</p><h2>{searching ? 'Los libros que encontramos' : shelfTitle}</h2></div><a className="catalog-help" href={contactLink(`Hola, busco un ejemplar de «${query || 'un libro difícil de encontrar'}». ¿Me ayudan a encontrarlo?`)} target="_blank" rel="noreferrer">¿No aparece? Lo buscamos para ti ↗</a></div>
+          <div className="catalog-top"><div><p className="eyebrow">{searching ? 'Tu búsqueda, aquí mismo' : 'Un estante abierto al mundo'}</p><h2>{searching ? 'Los libros que encontramos' : shelfTitle}</h2></div><a className="catalog-help" href={contactLink(`Hola, busco un ejemplar de «${appliedQuery || 'un libro difícil de encontrar'}». ¿Me ayudan a encontrarlo?`)} target="_blank" rel="noreferrer">¿No aparece? Lo buscamos para ti ↗</a></div>
           {!searching && <><div className="shelf-tabs" role="group" aria-label="Cambiar estante">{shelves.map(item => <button key={item.id} type="button" aria-pressed={shelf === item.id} onClick={() => selectShelf(item.id)}>{item.label}</button>)}</div>{shelf === 'first-editions' && <p className="edition-note">Primera edición indicada en la ficha. Sujeta a confirmación bibliográfica; no equivale necesariamente a la primera edición de la obra en todos los idiomas.</p>}</>}
-          <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
+          <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!appliedQuery && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
           <div className="catalog-controls">
           {searching && <OrderControls value={order} onChange={value => { setOrder(value); setPage(1); }} />}
           <button className="refresh-selection" disabled={loading || refreshing} onClick={refreshCatalog}>
@@ -394,7 +385,7 @@ function App() {
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
           {!pendingSearch && !error && <div className="book-grid">{pageBooks.map(book => <BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item => item.id === book.id)} />)}</div>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
-          {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>{!searching && shelf === 'first-editions' ? 'La próxima primera edición puede ser la tuya.' : 'Que no esté aquí no significa que no exista.'}</h3><p>{!searching && shelf === 'first-editions' ? 'Aún no hay ejemplares con primera edición indicada en este estante. Cuéntanos qué obra o edición estás buscando.' : 'Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.'}</p><a className="primary-link" href={contactLink(`Hola, busco ${!searching && shelf === 'first-editions' ? 'una primera edición' : `«${query || 'un libro difícil de encontrar'}»`}. ¿Podrían ayudarme?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
+          {!pendingSearch && !error && total === 0 && <div className="empty-search"><h3>{!searching && shelf === 'first-editions' ? 'La próxima primera edición puede ser la tuya.' : 'Que no esté aquí no significa que no exista.'}</h3><p>{!searching && shelf === 'first-editions' ? 'Aún no hay ejemplares con primera edición indicada en este estante. Cuéntanos qué obra o edición estás buscando.' : 'Los libros raros y descatalogados son nuestra especialidad. Cuéntanos cuál buscas y revisaremos otras librerías alrededor del mundo.'}</p><a className="primary-link" href={contactLink(`Hola, busco ${!searching && shelf === 'first-editions' ? 'una primera edición' : `«${appliedQuery || 'un libro difícil de encontrar'}»`}. ¿Podrían ayudarme?`)} target="_blank" rel="noreferrer">Pedir una búsqueda personalizada ↗</a></div>}
           </div>
         </div>
       </div>

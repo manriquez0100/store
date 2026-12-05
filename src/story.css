@@ -41,3 +41,10 @@ html[data-theme=dark] :is(.tracking-error,.deep-search .deep-error){color:#ffbba
 html[data-theme=dark] .mp-dialog .mp-dialog-header h2{color:#f3f8ee}
 html[data-theme=dark] .world-search-submit:hover{background:#385b3a}
 html[data-theme=dark] .tracking-help a:hover{color:#c1dd83}
+
+/* Ticket instructions follow the selected theme; exported PNGs keep their own print palette. */
+.oxxo-dialog .ticket-instructions{color:var(--ink)}
+.oxxo-dialog .ticket-commission{color:var(--muted)}
+html[data-theme=dark] .oxxo-dialog :is(.ticket-instructions,.ticket-before-pay,.ticket-line-info h3){color:#f3f8ee}
+html[data-theme=dark] .oxxo-dialog :is(.ticket-commission,.ticket-kicker,.ticket-item-count,.ticket-line-info>span,.ticket-line-info>small,.ticket-line-price>small,.ticket-footnote,.ticket-image-status){color:var(--muted)}
+html[data-theme=dark] .oxxo-dialog .ticket-before-pay{background:var(--surface-green)}
