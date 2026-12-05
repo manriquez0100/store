@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Book } from './types';
 import { createBookCardImage } from './services/bookCardImage';
+import { canChooseCardFolder, prepareCardDestination, saveBookCard } from './services/cardDownload';
 
 export function BookShareCard({ book }: { book: Book }) {
   const [busy, setBusy] = useState('');
@@ -28,14 +29,19 @@ export function BookShareCard({ book }: { book: Book }) {
         const result = await pending;
         setStatus(`Tarjeta copiada. Pégala en Messenger con Ctrl+V.${result.missingCover ? ' Se usó una portada neutra porque no se pudo cargar la imagen.' : ''}`);
       } else {
+        const destination = await prepareCardDestination();
         const result = await getImage();
-        const url = URL.createObjectURL(result.blob);
-        const link = document.createElement('a'); link.href = url; link.download = `tarjeta-libro-${Date.now()}.png`; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setStatus(`Tarjeta descargada en PNG.${result.missingCover ? ' Se usó una portada neutra porque no se pudo cargar la imagen.' : ''}`);
+        const saved = await saveBookCard(result.blob, book.title, destination);
+        setStatus(`${saved}${result.missingCover ? ' Se usó una portada neutra porque no se pudo cargar la imagen.' : ''}`);
       }
-    } catch { setStatus(action === 'copy' ? 'No se pudo copiar la tarjeta. Permite el portapapeles o usa «Descargar tarjeta».' : 'No se pudo generar la tarjeta. Intenta de nuevo.'); }
+    } catch (error) { setStatus((error as Error).name === 'AbortError' ? 'Guardado cancelado.' : action === 'copy' ? 'No se pudo copiar la tarjeta. Permite el portapapeles o usa «Descargar tarjeta».' : 'No se pudo guardar la tarjeta. Comprueba el acceso a la carpeta e intenta de nuevo.'); }
     finally { setBusy(''); }
   }
-  return <section className="book-share-card" aria-label="Compartir libro como imagen"><p>Comparte este hallazgo</p><div><button disabled={!!busy} onClick={() => share('copy')}>{busy === 'copy' ? 'Copiando…' : 'Copiar tarjeta'}</button><button disabled={!!busy} onClick={() => share('download')}>{busy === 'download' ? 'Preparando…' : 'Descargar tarjeta'}</button></div><small role="status">{status}</small></section>;
+  async function changeFolder() {
+    setBusy('folder');
+    try { await prepareCardDestination(true); setStatus('Carpeta de tarjetas seleccionada. Ya puedes descargar la tarjeta.'); }
+    catch (error) { setStatus((error as Error).name === 'AbortError' ? 'Selección de carpeta cancelada.' : 'No se pudo seleccionar la carpeta.'); }
+    finally { setBusy(''); }
+  }
+  return <section className="book-share-card" aria-label="Compartir libro como imagen"><p>Comparte este hallazgo</p><div><button disabled={!!busy} onClick={() => share('copy')}>{busy === 'copy' ? 'Copiando…' : 'Copiar tarjeta'}</button><button disabled={!!busy} onClick={() => share('download')}>{busy === 'download' ? 'Preparando…' : 'Descargar tarjeta'}</button>{canChooseCardFolder()&&<button disabled={!!busy} onClick={changeFolder}>Elegir carpeta</button>}</div>{canChooseCardFolder()&&<small>Al descargar por primera vez, elige Descargas. Crearemos store/tarjetas y recordaremos la carpeta.</small>}<small role="status">{status}</small></section>;
 }

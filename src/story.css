@@ -48,3 +48,10 @@ html[data-theme=dark] .tracking-help a:hover{color:#c1dd83}
 html[data-theme=dark] .oxxo-dialog :is(.ticket-instructions,.ticket-before-pay,.ticket-line-info h3){color:#f3f8ee}
 html[data-theme=dark] .oxxo-dialog :is(.ticket-commission,.ticket-kicker,.ticket-item-count,.ticket-line-info>span,.ticket-line-info>small,.ticket-line-price>small,.ticket-footnote,.ticket-image-status){color:var(--muted)}
 html[data-theme=dark] .oxxo-dialog .ticket-before-pay{background:var(--surface-green)}
+
+/* A quiet, full outline identifies the supplier in either theme. */
+.book-card.source-frame,html[data-theme=dark] .book-card.source-frame{
+  border:1px solid var(--source-border);
+  border-color:color-mix(in srgb,var(--source-border) 80%,var(--surface) 20%);
+}
+.book-share-card>small{overflow-wrap:anywhere}
