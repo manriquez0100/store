@@ -83,7 +83,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ticket-sheet source-frame" data-source={bookSource(books.length === 1 ? books[0].source : '').id}>
       <button type="button" className="ticket-close" aria-label="Cerrar instrucciones de pago" onClick={onClose}>×</button>
-      <header className="ticket-header"><div className="ticket-brand-line"><span className="oxxo-mark">OXXO</span><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">OXXO o transferencia · MXN</span></header>
+      <header className="ticket-header"><div className="ticket-brand-line"><img className="oxxo-mark" src="/images/oxxo-original.png" alt="OXXO" width={128} height={65} /><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">OXXO o transferencia · MXN</span></header>
       <p className="ticket-item-count">{books.length} {books.length === 1 ? 'libro seleccionado' : 'libros seleccionados'} · 1 ejemplar por título</p>
       <div className="ticket-items">{books.map(item => <div className="ticket-line" key={item.id}>
         <TicketBookImage book={item} />

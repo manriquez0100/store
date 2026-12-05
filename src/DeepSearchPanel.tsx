@@ -1,3 +1,4 @@
+import { WorldSearchIcon } from './WorldSearchIcon';
 import { useEffect, useRef, useState } from 'react';
 import { cancelDeepRequest, canRecoverDeepRequest, createDeepRequest, getDeepRequest, requestKey } from './services/deepSearch';
 import type { DeepRequest } from './services/deepSearch';
@@ -46,7 +47,8 @@ export function DeepSearchProgress({ row }: { row: DeepRequest }) {
   </div>;
 }
 
-export function DeepSearchPanel({ query, onResults }: { query: string; onResults: (query: string) => void }) {
+export function DeepSearchPanel({ query, onResults, openRequest, onOpened, initialRequest, onStarted }: { query: string; onResults: (row: DeepRequest) => void; openRequest?:{id:string;query:string}|null;onOpened?:()=>void;initialRequest?:DeepRequest|null;onStarted?:(row:DeepRequest)=>void }) {
+  const section=useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(query);
   const [phone, setPhone] = useState('');
@@ -56,15 +58,26 @@ export function DeepSearchPanel({ query, onResults }: { query: string; onResults
   const [error, setError] = useState('');
   const [storageWarning, setStorageWarning] = useState(false);
   const onResultsRef = useRef(onResults); onResultsRef.current = onResults;
-  const shownResults = useRef<string | null>(null);
+  const shownResults = useRef('');
   useEffect(() => {
-    if (row?.status !== 'terminado' || !row.requestId || shownResults.current === row.requestId) return;
-    const shownKey = `${requestKey}:shown-results`;
-    try { if (localStorage.getItem(shownKey) === row.requestId) return; } catch { /* use the in-memory guard */ }
-    shownResults.current = row.requestId;
-    try { localStorage.setItem(shownKey, row.requestId); } catch { /* storage unavailable */ }
-    onResultsRef.current(row.query);
-  }, [row?.status, row?.requestId]);
+    if(!row?.requestId)return;
+    const key=row.requestId+':'+(row.resultIds||[]).join(',')+':'+row.status;
+    if(shownResults.current===key)return;
+    shownResults.current=key;
+    if(row.resultIds?.length||row.status==='terminado')onResultsRef.current(row);
+  }, [row?.status, row?.requestId, row?.resultIds?.join(',')]);
+  useEffect(()=>{if(initialRequest)setRow(initialRequest);},[initialRequest?.requestId]);
+  useEffect(()=>{
+    if(!openRequest)return;
+    setTitle(openRequest.query.slice(0,200));setOpen(!active(row));
+    const frame=requestAnimationFrame(()=>{
+      const element=section.current;if(!element)return;
+      element.style.scrollMarginTop=`${(document.querySelector('.store-header')?.getBoundingClientRect().height||0)+12}px`;
+      element.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
+      (element.querySelector<HTMLInputElement>('input')||element).focus({preventScroll:true});onOpened?.();
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[openRequest?.id]);
   useEffect(() => { if (!open) setTitle(query); }, [query, open]);
   useEffect(() => {
     let live = true; let timer: ReturnType<typeof setTimeout>;
@@ -75,7 +88,7 @@ export function DeepSearchPanel({ query, onResults }: { query: string; onResults
         if (!live) return;
         setRow(next); setError('');
         if (!next) { try { localStorage.removeItem(requestKey); } catch { /* storage unavailable */ } }
-        if (active(next)) timer = setTimeout(poll, next?.status === 'pendiente' ? 30000 : 15000);
+        if (active(next)) timer = setTimeout(poll, next?.status === 'pendiente' ? 30000 : 5000);
       } catch (cause) { if (live) { setError((cause as Error).message); timer = setTimeout(poll, 30000); } }
     }
     let saved = false;
@@ -87,13 +100,14 @@ export function DeepSearchPanel({ query, onResults }: { query: string; onResults
     event.preventDefault(); setBusy(true); setError('');
     try {
       const next = await createDeepRequest(title, phone, consent);
+      onStarted?.(next);
       setRow(next); setOpen(false); setPhone(''); setConsent(false);
       setStorageWarning(!canRecoverDeepRequest());
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="deep-search" aria-label="Búsqueda a profundidad">
-    <div className="deep-search-intro"><div><p className="eyebrow">Buscamos más allá del catálogo</p><h3>Los libros difíciles merecen otra búsqueda.</h3><p>Rastreamos librerías de México y del mundo. Puede tardar varios minutos y comenzará cuando nuestro servicio esté disponible.</p></div><button type="button" className="primary-link" onClick={() => { setOpen(!open); setTitle(query || row?.query || ''); }} aria-expanded={open}>{active(row) ? 'Ver mi búsqueda' : 'Búsqueda a profundidad'} <span aria-hidden="true">↗</span></button></div>
+  return <section ref={section} id="world-search-panel" tabIndex={-1} className="deep-search" aria-label="Búsqueda en librerías del mundo">
+    <div className="deep-search-intro"><div><p className="eyebrow">Buscamos más allá del catálogo</p><h3>Los libros difíciles merecen otra búsqueda.</h3><p>Rastreamos librerías de México y del mundo. Puede tardar varios minutos y comenzará cuando nuestro servicio esté disponible.</p></div><button type="button" className="primary-link" onClick={() => { setOpen(!open); setTitle(query || row?.query || ''); }} aria-expanded={open}><WorldSearchIcon/>{active(row) ? 'Ver mi búsqueda' : 'Buscar en librerías del mundo'} <span aria-hidden="true">↗</span></button></div>
     {open && !active(row) && <form className="deep-search-form" onSubmit={submit}>
       <label>Título, autor o edición que buscas<input value={title} onChange={e => setTitle(e.target.value)} minLength={3} maxLength={200} required autoComplete="off" /></label>
       <label>WhatsApp opcional<input type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} maxLength={24} placeholder="10 dígitos o código de país" autoComplete="tel" /></label>

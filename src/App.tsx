@@ -1,3 +1,4 @@
+import { WorldSearchIcon } from './WorldSearchIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCatalogPage, getCatalogBook, getCatalogRecommendations } from './services/catalogRepository';
 import type { CatalogOrder, CatalogShelf } from './services/catalogRepository';
@@ -9,11 +10,19 @@ import { useGuestCart } from './useGuestCart';
 import { addCartBook } from './services/guestCart';
 import { refreshCheckoutBooks } from './services/checkout';
 import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
-import { bookSource } from './services/bookSource';
+import { bookSource, bookSourcePriority } from './services/bookSource';
 import type { Book } from './types';
 import { DeepSearchPanel } from './DeepSearchPanel';
 import { MercadoPagoCheckout } from './MercadoPagoCheckout';
 import { OrderTracking } from './OrderTracking';
+import { OrderControls } from './OrderControls';
+import { OurStory } from './OurStory';
+import { ThemeToggle } from './ThemeToggle';
+import { WhatsAppIcon } from './WhatsAppIcon';
+import { WorldSearchPrompt } from './WorldSearchPrompt';
+import { createDeepRequest } from './services/deepSearch';
+import type { DeepRequest } from './services/deepSearch';
+import { formatMoney } from './services/money';
 const selectionSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
 
 const BOOKS_PER_PAGE = 20;
@@ -26,7 +35,7 @@ function selectedBookId() {
 
 function money(amount: number) {
   return amount > 0
-    ? new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 }).format(amount)
+    ? formatMoney(amount)
     : 'Consultar precio';
 }
 
@@ -94,36 +103,33 @@ function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: st
   </article>;
 }
 
-function StoreHeader({ query, onChange, onSearch, onHome, onHow, onBack, cartCount, onCart, onTracking }: {
+function StoreHeader({ query, onChange, onSearch, onWorldSearch, onHome, onHow, onBack, cartCount, onCart, onTracking }: {
   query: string; onChange: (value: string) => void; onSearch: () => void;
   onHome: () => void; onHow: () => void; onBack?: () => void;
   cartCount: number; onCart: () => void; onTracking: () => void;
+  onWorldSearch: () => void;
 }) {
   return <header className="site-header store-header">
     <div className="header-row"><button className="brand" onClick={onHome} aria-label="Ir al inicio"><span>LBM</span><b>Los libros de<br />la buena memoria</b></button>
-      <nav>{onBack && <button className="back-link" onClick={onBack}>← Volver a resultados</button>}<button className="header-how" onClick={onHow}>Cómo funciona</button><a className="header-cta" href={contactLink('Hola, quisiera ayuda para encontrar un libro.')} target="_blank" rel="noreferrer">Hablemos por WhatsApp ↗</a><button className="header-cart" onClick={onCart} aria-label={`Ver carrito: ${cartCount} ${cartCount === 1 ? 'libro' : 'libros'}`}>Carrito <b key={cartCount}>{cartCount}</b></button></nav>
+      <nav>{onBack && <button className="back-link" onClick={onBack}>← Volver a resultados</button>}<button className="header-how" onClick={()=>{onHome();requestAnimationFrame(()=>document.getElementById('nuestra-historia')?.scrollIntoView({behavior:'smooth'}));}}>Nuestra historia</button><button className="header-how" onClick={onHow}>Cómo funciona</button><a className="header-cta" aria-label="Hablemos por WhatsApp" href={contactLink('Hola, quisiera ayuda para encontrar un libro.')} target="_blank" rel="noreferrer"><WhatsAppIcon />Hablemos por WhatsApp ↗</a><ThemeToggle /><button className="header-cart" onClick={onCart} aria-label={`Ver carrito: ${cartCount} ${cartCount === 1 ? 'libro' : 'libros'}`}>Carrito <b key={cartCount}>{cartCount}</b></button></nav>
     </div>
     <form className="catalog-search" role="search" onSubmit={event => { event.preventDefault(); onSearch(); }}>
       <label htmlFor="book-search" className="sr-only">Busca un título, autor o tema</label><span className="search-symbol" aria-hidden="true">⌕</span>
       <input id="book-search" value={query} onChange={event => onChange(event.target.value)} placeholder="¿Qué libro llevas tiempo buscando? Título, autor o tema…" autoComplete="off" />
       {query && <button type="button" className="clear-search" aria-label="Borrar búsqueda" onClick={() => onChange('')}>×</button>}
-      <button type="submit" className="search-submit">Buscar <span aria-hidden="true">→</span></button>
+      <div className="search-actions"><button type="submit" className="search-submit">Buscar en el catálogo <span aria-hidden="true">→</span></button><button type="button" className="world-search-submit" onClick={onWorldSearch} aria-controls="world-search-panel"><WorldSearchIcon/>Buscar en librerías del mundo <span aria-hidden="true">↗</span></button></div>
     </form>
     <p className="search-reassurance"><span className="search-world">Libros de todo el mundo · </span><strong>OXXO o transferencia · Sin ingresar tus datos bancarios</strong><button type="button" className="header-tracking" onClick={onTracking}>Consultar avance de mi pedido →</button></p>
   </header>;
 }
 
-function ServiceIntro({ onHow, catalogTotal, books, onOpen }: { onHow: () => void; catalogTotal: number | null; books: Book[]; onOpen: (id: string) => void }) {
+function ServiceIntro({ onHow, catalogTotal }: { onHow: () => void; catalogTotal: number | null }) {
   return <section className="hero service-hero" aria-label="Una librería para los libros difíciles de encontrar">
-    <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Librería de búsqueda · Independiente desde 2021</p><h1>Los libros de<br /><em>la buena memoria.</em></h1><p className="service-promise"><strong>Buscamos y llevamos a tu hogar el libro que no has encontrado</strong> Libros raros, descatalogados y ediciones singulares. Una búsqueda personal, en librerías de todo el mundo.</p>
-      <div className="bibliophile-topics"><span>Libros de viejo</span><span>Ediciones singulares</span><span>Búsquedas por encargo</span></div>
+    <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Especialistas en búsqueda y entrega · Desde 2021</p>
+      <h1>Los libros de <em>la buena memoria.</em></h1>
+      <p className="service-promise"><strong>Buscamos y llevamos a tu hogar el libro que no has encontrado.</strong>Nos especializamos en buscar libros raros, descatalogados o ese título que no has conseguido. Exploramos librerías de distintas partes del mundo para encontrarlo y llevarlo hasta tu domicilio.</p>
       <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 103} /></div>
-      <button className="hero-how" onClick={onHow}>Así encontramos tu próximo libro <span>↗</span></button>
-    </div>
-    <div className="hero-discovery"><div className="discovery-caption"><span>EX LIBRIS · BUENA MEMORIA</span><span aria-hidden="true">01 — ∞</span></div>
-      <div className="discovery-books" aria-label="Ejemplares de nuestro catálogo">{books.slice(0, 3).map((book, index) => <button className={`hero-volume volume-${index}`} key={book.id} onClick={() => onOpen(book.id)} aria-label={`Descubrir ${book.title}`}><Cover book={book} /></button>)}{!books.length && <div className="discovery-placeholder" aria-label="Preparando las portadas del catálogo"><span /><span /><span /></div>}<span className="library-seal" aria-hidden="true">Libros que<br /><b>vuelven</b><br />a encontrarte</span></div>
-      <p className="discovery-footnote">Cada ejemplar, una historia. Cada búsqueda, un encuentro.</p>
-      <aside className="hero-payment"><span className="oxxo-mark">OXXO</span><div><p className="eyebrow">A tu ritmo. Con tranquilidad.</p><h2>En efectivo o por transferencia.</h2><p>Sin ingresar datos bancarios en la web. Te acompañamos por WhatsApp hasta la entrega.</p></div></aside>
+      <button className="hero-how" onClick={onHow}>Así buscamos y entregamos tu libro <span>↗</span></button>
     </div>
   </section>;
 }
@@ -149,14 +155,21 @@ function SpecialistShelves({ selected, onSelect }: { selected: CatalogShelf; onS
 function HowItWorks() {
   return <section data-reveal className="how-it-works" id="como-funciona">
     <div className="how-heading"><p className="eyebrow">No somos una librería de un solo estante</p><h2>Buscamos más lejos<br /><em>para acercarte tu libro.</em></h2><p>Fundada en 2021, nuestra librería ha encontrado más de 750 títulos. Los agotados, los raros y los que ya dabas por perdidos también merecen una búsqueda.</p></div>
-    <div className="how-steps"><article><span>01</span><h3>Cuéntanos cuál buscas</h3><p>Escribe el título o el autor. Si no aparece en el catálogo, escríbenos: hacemos búsquedas personalizadas.</p></article><article><span>02</span><h3>Lo rastreamos por el mundo</h3><p>Consultamos distintas librerías y te confirmamos el ejemplar, su precio y la llegada estimada.</p></article><article><span>03</span><h3>Paga como te dé tranquilidad</h3><p>Puedes depositar en OXXO sin ingresar datos bancarios en esta página. Después seguimos tu pedido por WhatsApp.</p></article></div>
-    <div className="oxxo-explainer" id="pago-oxxo"><span className="oxxo-mark">OXXO</span><div><h3>Un depósito, un comprobante y seguimos en contacto.</h3><p>En cada libro encontrarás «Pagar en OXXO»: abre tu ticket con el importe, la llegada estimada y los datos para depositar. No pedimos NIP, CVV ni contraseñas.</p></div><a href={contactLink('Hola, quisiera conocer cómo funciona la búsqueda de libros y el pago en OXXO.')} target="_blank" rel="noreferrer">Resolvemos tus dudas ↗</a></div>
+      <div className="how-steps"><article><span>01</span><h3>Cuéntanos cuál buscas</h3><p>Escribe el título, el autor o la edición. Consulta el catálogo o solicita una búsqueda en librerías del mundo.</p></article><article><span>02</span><h3>Lo rastreamos por el mundo</h3><p>Consultamos distintas librerías y te mostramos las opciones encontradas, su precio y llegada estimada.</p></article><article><span>03</span><h3>Lo llevamos hasta tu hogar</h3><p>El pago se realiza por adelantado, en OXXO, por transferencia o con Mercado Pago. Coordinamos la entrega y puedes consultar el avance de tu pedido.</p></article></div>
+    <div className="oxxo-explainer" id="pago-oxxo"><img className="oxxo-mark" src="/images/oxxo-original.png" alt="OXXO" width={128} height={65} /><div><h3>Un depósito, un comprobante y seguimos en contacto.</h3><p>En cada libro encontrarás «Pagar en OXXO»: abre tu ticket con el importe, la llegada estimada y los datos para depositar. No pedimos NIP, CVV ni contraseñas.</p></div><a href={contactLink('Hola, quisiera conocer cómo funciona la búsqueda de libros y el pago en OXXO.')} target="_blank" rel="noreferrer">Resolvemos tus dudas ↗</a></div>
   </section>;
 }
 
 function App() {
   const { cart, setCart, storageWarning } = useGuestCart();
   const [trackingOpen,setTrackingOpen]=useState(false);
+  const [worldOpen,setWorldOpen]=useState<{id:string;query:string}|null>(null);
+  const [worldPrompt,setWorldPrompt]=useState('');
+  const [worldBusy,setWorldBusy]=useState(false);
+  const [worldError,setWorldError]=useState('');
+  const [worldRequest,setWorldRequest]=useState<DeepRequest|null>(null);
+  const promptedQueries=useRef(new Set<string>());
+  const streamBooks=useRef<{requestId:string;query:string;books:Map<string,Book>;pending:Set<string>}>({requestId:'',query:'',books:new Map(),pending:new Set()});
   const [mpBooks, setMpBooks] = useState<Book[] | null>(() => new URLSearchParams(location.search).has('pedido') ? [] : null);
   const [cartOpen, setCartOpen] = useState(location.hash === '#/carrito');
   const [ticketBooks, setTicketBooks] = useState<Book[] | null>(null);
@@ -173,6 +186,7 @@ function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
+  const currentQuery=useRef(query);currentQuery.current=query;
   const [selectedId, setSelectedId] = useState<string | null>(selectedBookId);
   const [selectionVersion, setSelectionVersion] = useState(selectionSeed);
   const [page, setPage] = useState(1);
@@ -215,7 +229,9 @@ function App() {
     lastRefresh.current = refreshVersion;
     getCatalogPage(page, appliedQuery, selectionVersion, force, appliedQuery.trim() ? order : 'relevance', appliedQuery.trim() ? 'all' : shelf).then(result => {
       if (cancelled) return;
-      setBooks(result.books); setTotal(result.total); setCatalogTotal(result.catalogTotal);
+      const stream=streamBooks.current;
+      const additions=page===1&&stream.query===appliedQuery?[...stream.books.values()]:[];
+      setBooks([...new Map([...result.books,...additions].map(book=>[book.id,book])).values()].sort((a,b)=>appliedQuery.trim()?(order==='relevance'?bookSourcePriority(a.source)-bookSourcePriority(b.source):order==='price-asc'?a.price-b.price:b.price-a.price):0).slice(0,20)); setTotal(Math.max(result.total,additions.length)); setCatalogTotal(result.catalogTotal);
       setCategories(result.categories);
       if (result.page !== page) setPage(result.page);
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
@@ -282,6 +298,44 @@ function App() {
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
   const searching = Boolean(query.trim());
   const pendingSearch = loading || query !== appliedQuery;
+  function startWorldQuery(value:string){
+    setQuery(value);setAppliedQuery(value);setPage(1);
+    if(selectedId||cartOpen){location.hash='';setSelectedId(null);setCartOpen(false);}
+  }
+  function openWorldSearch(){
+    if(selectedId||cartOpen){location.hash='';setSelectedId(null);setCartOpen(false);}
+    setWorldOpen({id:crypto.randomUUID(),query});
+  }
+  async function confirmWorldSearch(){
+    setWorldBusy(true);setWorldError('');
+    try{const row=await createDeepRequest(worldPrompt,'',false);startWorldQuery(row.query);setWorldRequest(row);setWorldOpen({id:crypto.randomUUID(),query:row.query});setWorldPrompt('');}
+    catch(cause){setWorldError((cause as Error).message);}finally{setWorldBusy(false);}
+  }
+  async function receiveWorldResults(row:DeepRequest){
+    if(row.query.trim()!==query.trim()||selectedId||cartOpen)return;
+    if(streamBooks.current.requestId!==row.requestId)streamBooks.current={requestId:row.requestId,query:row.query,books:new Map(),pending:new Set()};
+    const stream=streamBooks.current;
+    const ids=(row.resultIds||[]).filter(id=>!stream.books.has(id)&&!stream.pending.has(id));
+    ids.forEach(id=>stream.pending.add(id));
+    const incoming:Book[]=[];
+    for(let start=0;start<ids.length;start+=4){
+      const batch=ids.slice(start,start+4),settled=await Promise.allSettled(batch.map(id=>getCatalogBook(id,true)));
+      settled.forEach((result,index)=>{stream.pending.delete(batch[index]);if(result.status==='fulfilled'){stream.books.set(result.value.id,result.value);incoming.push(result.value);}});
+    }
+    if(stream!==streamBooks.current||row.query.trim()!==currentQuery.current.trim())return;
+    if(incoming.length&&page===1){
+      setBooks(previous=>[...new Map([...previous,...stream.books.values()].map(book=>[book.id,book])).values()].sort((a,b)=>order==='relevance'?bookSourcePriority(a.source)-bookSourcePriority(b.source):order==='price-asc'?a.price-b.price:b.price-a.price).slice(0,20));
+      setTotal(previous=>Math.max(previous,stream.books.size));
+      // Only the first arriving result changes the viewport; later books do not interrupt reading.
+      if(stream.books.size===incoming.length)deepResultsQuery.current=row.query;
+    }
+    if(row.status==='terminado'){deepResultsQuery.current=row.query;refreshCatalog();}
+  }
+  useEffect(()=>{
+    const value=appliedQuery.trim();
+    if(!value||value.length<3||value.length>200||pendingSearch||error||total!==0||selectedId||cartOpen||worldOpen||worldRequest?.query===value||promptedQueries.current.has(value))return;
+    promptedQueries.current.add(value);setWorldPrompt(value);setWorldError('');
+  },[appliedQuery,pendingSearch,error,total,selectedId,cartOpen,worldOpen,worldRequest]);
   useEffect(() => {
     if (deepResultsQuery.current === null || pendingSearch || selectedId || cartOpen || appliedQuery !== deepResultsQuery.current) return;
     deepResultsQuery.current = null;
@@ -292,7 +346,7 @@ function App() {
       results?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [pendingSearch, appliedQuery, selectedId, cartOpen]);
+  }, [pendingSearch, appliedQuery, selectedId, cartOpen, books]);
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
     const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
@@ -309,9 +363,9 @@ function App() {
   };
 
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
-    <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} />
+    <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onWorldSearch={openWorldSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} />
     {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
-    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} books={books} onOpen={openBook} /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
+    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><OurStory /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
         <aside className="theme-panel" aria-label="Temas del catálogo">
@@ -328,19 +382,13 @@ function App() {
           {!searching && <><div className="shelf-tabs" role="group" aria-label="Cambiar estante">{shelves.map(item => <button key={item.id} type="button" aria-pressed={shelf === item.id} onClick={() => selectShelf(item.id)}>{item.label}</button>)}</div>{shelf === 'first-editions' && <p className="edition-note">Primera edición indicada en la ficha. Sujeta a confirmación bibliográfica; no equivale necesariamente a la primera edición de la obra en todos los idiomas.</p>}</>}
           <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!query && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
           <div className="catalog-controls">
-          {searching && <label className="price-order" htmlFor="catalog-order">Ordenar por
-            <select id="catalog-order" value={order} onChange={event => { setOrder(event.target.value as CatalogOrder); setPage(1); }}>
-              <option value="relevance">Relevancia</option>
-              <option value="price-asc">Precio: menor a mayor</option>
-              <option value="price-desc">Precio: mayor a menor</option>
-            </select>
-          </label>}
+          {searching && <OrderControls value={order} onChange={value => { setOrder(value); setPage(1); }} />}
           <button className="refresh-selection" disabled={loading || refreshing} onClick={refreshCatalog}>
             {refreshing ? 'Actualizando catálogo…' : 'Actualizar catálogo'}
           </button>
           </div>
           {pendingSearch && <CatalogLoading />}
-          <DeepSearchPanel query={query} onResults={value => { deepResultsQuery.current = value; setLoading(true); setQuery(value); setAppliedQuery(value); setPage(1); refreshCatalog(); }} />
+          <DeepSearchPanel query={query} openRequest={worldOpen} onOpened={()=>setWorldOpen(null)} initialRequest={worldRequest} onStarted={row=>{setWorldRequest(row);startWorldQuery(row.query);}} onResults={receiveWorldResults} />
           <div id="catalog-results" className="catalog-results" role="region" aria-label="Resultados del catálogo" tabIndex={-1}>
           {error && <p className="status error">{error}</p>}
           {!pendingSearch && !error && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next => { setPage(next); scrollTo({ top: 0, behavior: 'instant' }); }} />}
@@ -358,6 +406,7 @@ function App() {
     <footer>LBM <span>·</span> Libros que vuelven a encontrarte</footer>
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}
+    {worldPrompt&&<WorldSearchPrompt query={worldPrompt} busy={worldBusy} error={worldError} onClose={()=>setWorldPrompt('')} onConfirm={()=>void confirmWorldSearch()}/>}
     {trackingOpen&&<OrderTracking onClose={()=>setTrackingOpen(false)}/> }
     {ticketBooks && <OxxoTicket books={ticketBooks} onClose={() => setTicketBooks(null)} />}
   </main>;

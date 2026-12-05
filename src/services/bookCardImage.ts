@@ -1,3 +1,4 @@
+import { formatMoney } from './money';
 import type { Book } from '../types';
 import { estimatedArrival, WHATSAPP_NUMBER } from './paymentInstructions';
 import { loadCover, wrap } from './ticketImage';
@@ -51,10 +52,10 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   y += text(book.author, y, '13px Arial', '#6b7d54', 18) + 18;
   box(inset, y, contentWidth, 1, '#c5cead'); y += 18;
   const price = Number.isFinite(book.price) && book.price > 0
-    ? new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 }).format(book.price)
+    ? formatMoney(book.price)
     : 'Consultar precio';
   y += text(book.priceIncludesShipping === false ? 'PRECIO ESTIMADO · MXN' : 'PRECIO · MXN', y, '10px Arial', '#75855e', 15) + 5;
-  y += text(price, y, '32px Georgia', '#754126', 38) + 10;
+  y += text(price, y, '32px Georgia', '#000000', 38) + 10;
   y += text(`Llegada estimada: ${estimatedArrival(book)}`, y, '12px Arial', '#5d7348', 18) + 16;
   const summary = shortSummary(book.description);
   if (summary) {

@@ -15,7 +15,8 @@ function load(file, dependencies = {}) {
   vm.runInNewContext(code, { exports, URL, require: name => dependencies[name] ?? require(name) });
   return exports;
 }
-const payment = load('./src/services/paymentInstructions.ts');
+const money = load('./src/services/money.ts');
+const payment = load('./src/services/paymentInstructions.ts', { './money': money });
 const source = load('./src/services/bookSource.ts');
 const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment });
 const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage });
@@ -64,3 +65,7 @@ for (const input of ['Librero en Andanzas', 'libreroenandanzas', 'https://librer
   assert.equal(source.bookSource(input).id, 'libreroenandanzas');
 }
 console.log('OXXO ticket checks passed: exact cents, deposit number, arrival and unquoted shipping.');
+
+assert.equal(money.formatMoney(499), '$499');
+assert.equal(money.formatMoney(429), '$429');
+assert.equal(money.formatMoney(849.9), '$849.90', 'historical exact amounts are not disguised');

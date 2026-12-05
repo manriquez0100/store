@@ -40,6 +40,7 @@ export async function loadCover(url?: string): Promise<HTMLImageElement | null> 
 export async function createTicketImage(books: Book[]): Promise<TicketImage> {
   if (!books.length) throw new Error('Agrega un libro antes de exportar el ticket.');
   await document.fonts.ready;
+  const oxxoLogo = await loadCover(new URL('/images/oxxo-original.png', document.baseURI).href);
   const covers: (HTMLImageElement | null)[] = [];
   for (let i = 0; i < books.length; i += 4) covers.push(...await Promise.all(books.slice(i, i + 4).map(book => loadCover(book.imageUrl))));
   const canvas = document.createElement('canvas');
@@ -64,7 +65,8 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
     operations.push(() => { context.fillStyle = color; context.beginPath(); context.roundRect(x, top, w, h, radius); context.fill(); });
   }
   function divider(top: number) { box(inset, top, contentWidth, 1, '#c7ceb4'); }
-  text('LOS LIBROS DE LA BUENA MEMORIA', inset, y, 'bold 13px Arial', '#30452a', contentWidth, 18); y += 29;
+  if (oxxoLogo) operations.push(() => context.drawImage(oxxoLogo, width - inset - 72, 28, 72, 72 * oxxoLogo.naturalHeight / oxxoLogo.naturalWidth));
+  text('LOS LIBROS DE LA BUENA MEMORIA', inset, y, 'bold 13px Arial', '#30452a', contentWidth - 84, 18); y += 29;
   text('Tu ticket de pago', inset, y, '30px Georgia', '#263b22', contentWidth, 36); y += 42;
   text(`OXXO o transferencia · MXN · ${books.length} ${books.length === 1 ? 'libro' : 'libros'}`, inset, y, '11px Arial', '#72815d', contentWidth, 16); y += 28;
   divider(y); y += 16;
@@ -74,7 +76,7 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
     const authorHeight = text(book.author, infoX, top + titleHeight + 5, '11px Arial', '#6b7c56', 304, 15);
     const deliveryHeight = text(`Llegada: ${estimatedArrival(book)}`, infoX, top + titleHeight + authorHeight + 11, '10px Arial', '#72815d', 304, 14);
     text('Subtotal', 410, top, '10px Arial', '#7a8869', 122, 14);
-    const priceHeight = text(paymentAmount(book) || 'Por confirmar', 410, top + 20, 'bold 12px Arial', '#536742', 122, 16);
+    const priceHeight = text(paymentAmount(book) || 'Por confirmar', 410, top + 20, 'bold 12px Arial', '#000000', 122, 16);
     box(imageX, top, 48, 68, '#e8e5d8', 2);
     const image = covers[index];
     if (image) operations.push(() => {
@@ -87,7 +89,7 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
     divider(y); y += 16;
   });
   text(amount ? 'Total a depositar' : 'Total con envío', inset, y + 6, 'bold 13px Arial', '#334a2a', 220, 18);
-  y += Math.max(40, text(amount || 'Por confirmar', 270, y, '30px Georgia', '#263b22', 262, 36)) + 14;
+  y += Math.max(40, text(amount || 'Por confirmar', 270, y, '30px Georgia', '#000000', 262, 36)) + 14;
   if (amount) {
     y += text('Antes de pagar, confirma disponibilidad y entrega con nosotros.', inset, y, '11px Arial', '#61764c', contentWidth, 16) + 17;
     const top = y;
