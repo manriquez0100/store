@@ -1,3 +1,4 @@
+import { WorldSearchPrompt } from './WorldSearchPrompt';
 import { WorldSearchIcon } from './WorldSearchIcon';
 import { useEffect, useRef, useState } from 'react';
 import { cancelDeepRequest, canRecoverDeepRequest, createDeepRequest, getDeepRequest, requestKey } from './services/deepSearch';
@@ -51,8 +52,7 @@ export function DeepSearchPanel({ query, onResults, openRequest, onOpened, initi
   const section=useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(query);
-  const [phone, setPhone] = useState('');
-  const [consent, setConsent] = useState(false);
+  const [confirming,setConfirming]=useState(false);
   const [row, setRow] = useState<DeepRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -96,28 +96,26 @@ export function DeepSearchPanel({ query, onResults, openRequest, onOpened, initi
     if (saved || row) poll();
     return () => { live = false; clearTimeout(timer); };
   }, [row?.requestId, row?.cancelRequested]);
-  async function submit(event: React.FormEvent) {
-    event.preventDefault(); setBusy(true); setError('');
+  async function submit(phone:string,consent:boolean) {
+    setBusy(true); setError('');
     try {
       const next = await createDeepRequest(title, phone, consent);
       onStarted?.(next);
-      setRow(next); setOpen(false); setPhone(''); setConsent(false);
+      setRow(next); setOpen(false); setConfirming(false);
       setStorageWarning(!canRecoverDeepRequest());
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }
   }
   return <section ref={section} id="world-search-panel" tabIndex={-1} className="deep-search" aria-label="Búsqueda en librerías del mundo">
     <div className="deep-search-intro"><div><p className="eyebrow">Buscamos más allá del catálogo</p><h3>Los libros difíciles merecen otra búsqueda.</h3><p>Rastreamos librerías de México y del mundo. Puede tardar varios minutos y comenzará cuando nuestro servicio esté disponible.</p></div><button type="button" className="primary-link" onClick={() => { setOpen(!open); setTitle(query || row?.query || ''); }} aria-expanded={open}><WorldSearchIcon/>{active(row) ? 'Ver mi búsqueda' : 'Buscar en librerías del mundo'} <span aria-hidden="true">↗</span></button></div>
-    {open && !active(row) && <form className="deep-search-form" onSubmit={submit}>
+    {open && !active(row) && <form className="deep-search-form" onSubmit={event=>{event.preventDefault();setError('');setConfirming(true);}}>
       <label>Título, autor o edición que buscas<input value={title} onChange={e => setTitle(e.target.value)} minLength={3} maxLength={200} required autoComplete="off" /></label>
-      <label>WhatsApp opcional<input type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} maxLength={24} placeholder="10 dígitos o código de país" autoComplete="tel" /></label>
-      <label className="deep-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />Autorizo que la librería me contacte por WhatsApp únicamente sobre esta búsqueda. Mi número no será público.</label>
-      <p>El aviso por WhatsApp lo prepara personalmente la librería. No es inmediato ni se envía automáticamente.</p>
       <button className="primary-link" disabled={busy}>{busy ? 'Guardando solicitud…' : 'Solicitar búsqueda'}</button>
     </form>}
     {row && <div className="deep-search-state"><DeepSearchProgress row={row} />{Object.keys(row.failures || {}).length > 0 && <p>Algunas librerías no pudieron consultarse. Los resultados pueden ser parciales.</p>}{active(row) && <button type="button" disabled={busy || row.cancelRequested} onClick={async () => { setBusy(true); setError(''); try { await cancelDeepRequest(); setRow(current => current ? { ...current, cancelRequested: true } : current); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } }}>{row.cancelRequested ? 'Cancelación solicitada' : 'Cancelar búsqueda'}</button>}{row.status === 'terminado' && <p>Los resultados de esta búsqueda se cargan automáticamente en el catálogo.</p>}
-      <small>{storageWarning ? 'El navegador no permite guardar tu sesión. Mantén esta página abierta para conservar el acceso al avance.' : 'Puedes cerrar la página y volver desde este mismo navegador: conservaremos tu solicitud mientras no borres sus datos.'}{row.whatsappConsent ? ' También autorizaste un aviso manual por WhatsApp.' : ''}</small>
+      <small>{storageWarning ? 'El navegador no permite guardar tu sesión. Mantén esta página abierta para conservar el acceso al avance.' : 'Puedes cerrar la página y volver desde este mismo navegador: conservaremos tu solicitud mientras no borres sus datos.'}{row.whatsappConsent ? ' Te avisaremos personalmente por WhatsApp cuando retomemos la búsqueda y al terminar.' : ''}</small>
     </div>}
+    {confirming&&<WorldSearchPrompt query={title} busy={busy} error={error} onClose={()=>setConfirming(false)} onConfirm={(phone,consent)=>void submit(phone,consent)}/>}
     {error && <p className="deep-error" role="alert">{error}</p>}
   </section>;
 }

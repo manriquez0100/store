@@ -301,9 +301,9 @@ function App() {
     if(selectedId||cartOpen){navigateStore('/');setSelectedId(null);setCartOpen(false);}
     setWorldOpen({id:crypto.randomUUID(),query});
   }
-  async function confirmWorldSearch(){
+  async function confirmWorldSearch(phone:string,consent:boolean){
     setWorldBusy(true);setWorldError('');
-    try{const row=await createDeepRequest(worldPrompt,'',false);startWorldQuery(row.query);setWorldRequest(row);setWorldOpen({id:crypto.randomUUID(),query:row.query});setWorldPrompt('');}
+    try{const row=await createDeepRequest(worldPrompt,phone,consent);startWorldQuery(row.query);setWorldRequest(row);setWorldOpen({id:crypto.randomUUID(),query:row.query});setWorldPrompt('');}
     catch(cause){setWorldError((cause as Error).message);}finally{setWorldBusy(false);}
   }
   async function receiveWorldResults(row:DeepRequest){
@@ -401,7 +401,7 @@ function App() {
     <footer>LBM <span>·</span> Libros que vuelven a encontrarte <span>·</span> <a href="/catalogo/">Explorar el catálogo completo</a></footer>
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}
-    {worldPrompt&&<WorldSearchPrompt query={worldPrompt} busy={worldBusy} error={worldError} onClose={()=>setWorldPrompt('')} onConfirm={()=>void confirmWorldSearch()}/>}
+    {worldPrompt&&<WorldSearchPrompt query={worldPrompt} busy={worldBusy} error={worldError} onClose={()=>setWorldPrompt('')} onConfirm={(phone,consent)=>void confirmWorldSearch(phone,consent)}/>}
     {trackingOpen&&<OrderTracking onClose={()=>setTrackingOpen(false)}/> }
     {ticketBooks && <OxxoTicket books={ticketBooks} onClose={() => setTicketBooks(null)} />}
   </main>;
