@@ -1,3 +1,5 @@
+import { bookPath, routeBookId, navigateStore, readStaticBook } from './services/bookRoutes';
+import { updatePageSeo } from './services/pageSeo';
 import { WorldSearchIcon } from './WorldSearchIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCatalogPage, getCatalogBook, getCatalogRecommendations } from './services/catalogRepository';
@@ -30,7 +32,7 @@ const PAGE_BUTTONS = 10;
 const initialQuery = new URLSearchParams(location.search).get('buscar')?.slice(0, 200) || '';
 
 function selectedBookId() {
-  return location.hash.startsWith('#/libro/') ? location.hash.slice('#/libro/'.length) || null : null;
+  return routeBookId();
 }
 
 function money(amount: number) {
@@ -62,7 +64,7 @@ export function BookGallery({ book, large = false, onOpen }: { book: Book; large
   useEffect(() => setIndex(0), [book.id]);
   const cover = <Cover book={book} large={large} imageUrl={images[current]} imageAlt={`Foto ${current + 1} de ${images.length} de ${book.title}`} />;
   return <div className={`book-gallery ${large ? 'book-gallery-large' : ''}`} role="group" aria-roledescription="carrusel" aria-label={`Imágenes de ${book.title}`}>
-    {onOpen ? <button className="cover-button" onClick={onOpen} aria-label={`Ver ${book.title}`}>{cover}</button> : cover}
+    {onOpen ? <a className="cover-button" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen();}}} aria-label={`Ver ${book.title}`}>{cover}</a> : cover}
     {images.length > 1 && <>
       <button type="button" className="gallery-arrow gallery-prev" aria-label={`Imagen anterior de ${book.title}`} onClick={() => setIndex((current + images.length - 1) % images.length)}>{'<'}</button>
       <button type="button" className="gallery-arrow gallery-next" aria-label={`Siguiente imagen de ${book.title}`} onClick={() => setIndex((current + 1) % images.length)}>{'>'}</button>
@@ -99,7 +101,7 @@ function Pagination({ currentPage, totalPages, onPageChange }: {
 function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: string) => void; onAdd: (book: Book) => void; inCart: boolean }) {
   return <article className="book-card source-frame" data-source={bookSource(book.source).id}>
     <BookGallery book={book} onOpen={() => onOpen(book.id)} />
-    <div className="book-card-info"><h3><button className="book-title-link" onClick={() => onOpen(book.id)}>{book.title}</button></h3><p>{book.author}</p><small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
+    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3><p>{book.author}</p><small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
   </article>;
 }
 
@@ -196,7 +198,7 @@ function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [total, setTotal] = useState(0);
   const [categories, setCategories] = useState<string[]>([]);
-  const [detailBook, setDetailBook] = useState<Book | null>(null);
+  const [detailBook, setDetailBook] = useState<Book | null>(readStaticBook);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const currentQuery=useRef(appliedQuery);currentQuery.current=appliedQuery;
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -212,7 +214,8 @@ function App() {
   useEffect(() => {
     const onHashChange = () => { setSelectedId(selectedBookId()); setCartOpen(location.hash === '#/carrito'); };
     addEventListener('hashchange', onHashChange);
-    return () => removeEventListener('hashchange', onHashChange);
+    addEventListener('popstate', onHashChange);
+    return () => { removeEventListener('hashchange', onHashChange); removeEventListener('popstate', onHashChange); };
   }, []);
 
   useEffect(() => {
@@ -268,6 +271,7 @@ function App() {
   }, [selectedId]);
 
   const selectedBook = books.find((book) => book.id === selectedId) ?? (detailBook?.id === selectedId ? detailBook : null);
+  useEffect(() => { if (!selectedId || selectedBook) updatePageSeo(selectedBook, cartOpen); }, [selectedId, selectedBook, cartOpen]);
   const totalPages = Math.ceil(total / BOOKS_PER_PAGE);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
   const pageBooks = books;
@@ -278,23 +282,23 @@ function App() {
     ];
   }, [categories]);
   const normalizedQuery = appliedQuery.trim().toLocaleLowerCase('es-MX');
-  const openBook = (id: string) => { location.hash = `/libro/${id}`; setCartOpen(false); setSelectedId(id); scrollTo({ top: 0, behavior: 'instant' }); };
-  const openCart = () => { location.hash = '/carrito'; setSelectedId(null); setCartOpen(true); scrollTo({ top: 0, behavior: 'instant' }); };
+  const openBook = (id: string) => { navigateStore(bookPath(id)); setCartOpen(false); setSelectedId(id); scrollTo({ top: 0, behavior: 'instant' }); };
+  const openCart = () => { navigateStore('/#/carrito'); setSelectedId(null); setCartOpen(true); scrollTo({ top: 0, behavior: 'instant' }); };
   const addToCart = (book: Book) => { setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, book)); setCartProblems({}); openCart(); };
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
-  const goHome = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const goHome = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => { setQuery(value); };
-  const submitSearch = () => { if (selectedId || cartOpen) { location.hash = ''; setSelectedId(null); setCartOpen(false); } setAppliedQuery(query.trim()); setPage(1); setRefreshing(true); setRefreshVersion(version => version + 1); scrollTo({ top: 0, behavior: 'instant' }); };
-  const backToResults = () => { location.hash = ''; setSelectedId(null); setCartOpen(false); scrollTo({ top: 0, behavior: 'instant' }); };
+  const submitSearch = () => { if (selectedId || cartOpen) { navigateStore('/'); setSelectedId(null); setCartOpen(false); } setAppliedQuery(query.trim()); setPage(1); setRefreshing(true); setRefreshVersion(version => version + 1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const backToResults = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); scrollTo({ top: 0, behavior: 'instant' }); };
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
   const searching = Boolean(appliedQuery.trim());
   const pendingSearch = loading;
   function startWorldQuery(value:string){
     setQuery(value);setAppliedQuery(value);setPage(1);
-    if(selectedId||cartOpen){location.hash='';setSelectedId(null);setCartOpen(false);}
+    if(selectedId||cartOpen){navigateStore('/');setSelectedId(null);setCartOpen(false);}
   }
   function openWorldSearch(){
-    if(selectedId||cartOpen){location.hash='';setSelectedId(null);setCartOpen(false);}
+    if(selectedId||cartOpen){navigateStore('/');setSelectedId(null);setCartOpen(false);}
     setWorldOpen({id:crypto.randomUUID(),query});
   }
   async function confirmWorldSearch(){
@@ -394,7 +398,7 @@ function App() {
     </>}
     {!searching&&!selectedId&&!cartOpen&&<section className="order-tracking-invite"><div><h2>¿Ya esperas la llegada de tu libro?</h2><p>Consulta su avance con tu nombre, título o folio. Seguimos contigo hasta que llegue a tu hogar.</p></div><button onClick={()=>setTrackingOpen(true)}>Consultar avance de mi pedido →</button></section>}
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
-    <footer>LBM <span>·</span> Libros que vuelven a encontrarte</footer>
+    <footer>LBM <span>·</span> Libros que vuelven a encontrarte <span>·</span> <a href="/catalogo/">Explorar el catálogo completo</a></footer>
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}
     {worldPrompt&&<WorldSearchPrompt query={worldPrompt} busy={worldBusy} error={worldError} onClose={()=>setWorldPrompt('')} onConfirm={()=>void confirmWorldSearch()}/>}

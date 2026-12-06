@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/build-seo.mjs",
     "preview": "vite preview",
     "test:cards": "node test_card_download.mjs",
     "test:payments": "node test_mercado_pago.mjs && node test_guest_cart.mjs && node test_payment_instructions.mjs && node test_catalog_repository.mjs && node test_deep_search.mjs"

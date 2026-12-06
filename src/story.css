@@ -55,3 +55,5 @@ html[data-theme=dark] .oxxo-dialog .ticket-before-pay{background:var(--surface-g
   border-color:color-mix(in srgb,var(--source-border) 80%,var(--surface) 20%);
 }
 .book-share-card>small{overflow-wrap:anywhere}
+
+.book-title-link,.cover-button{text-decoration:none}.store-page>footer a{color:inherit;text-underline-offset:4px}
