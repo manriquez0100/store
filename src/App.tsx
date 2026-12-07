@@ -50,7 +50,7 @@ function Cover({ book, large = false, imageUrl = book.imageUrl, imageAlt }: { bo
       <p className="cover-brand">Los libros de la buena memoria</p>
       <div className={`book-cover ${book.coverTone} ${large ? 'book-cover-large' : ''} ${hasImage ? 'has-photo' : ''}`}>
       {hasImage && <img className="book-photo" src={imageUrl} alt={imageAlt || `Portada de ${book.title}`} loading={large ? 'eager' : 'lazy'} onError={() => setFailed(true)} />}
-      {!hasImage && <><span className="cover-stamp">LBM</span><strong>{book.title}</strong><small>{book.author}</small></>}
+      {!hasImage && <><span className="cover-stamp">LBM</span><strong>{book.title}</strong>{book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <small>{book.author}</small>}</>}
       {hasImage && <span className="cover-stamp image-stamp">LBM</span>}
       </div>
     </div>
@@ -101,7 +101,7 @@ function Pagination({ currentPage, totalPages, onPageChange }: {
 function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: string) => void; onAdd: (book: Book) => void; inCart: boolean }) {
   return <article className="book-card source-frame" data-source={bookSource(book.source).id}>
     <BookGallery book={book} onOpen={() => onOpen(book.id)} />
-    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3><p>{book.author}</p><small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
+    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3>{book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <p>{book.author}</p>}<small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
   </article>;
 }
 
@@ -441,7 +441,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
       <article className="detail-copy">
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>
-        <h2>{book.author}</h2>
+        {book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <h2>{book.author}</h2>}
         {['abebooks', 'tobeiradeoza'].includes(bookSource(book.source).id) && <AbeBooksOffer book={book} />}
         <p className="description">{book.description}</p>
         <dl>
