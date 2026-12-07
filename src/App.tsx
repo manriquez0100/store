@@ -19,6 +19,7 @@ import { MercadoPagoCheckout } from './MercadoPagoCheckout';
 import { OrderTracking } from './OrderTracking';
 import { OrderControls } from './OrderControls';
 import { OurStory } from './OurStory';
+import { CustomerStories } from './CustomerStories';
 import { ThemeToggle } from './ThemeToggle';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { WorldSearchPrompt } from './WorldSearchPrompt';
@@ -360,7 +361,7 @@ function App() {
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
     <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onWorldSearch={openWorldSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} />
     {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
-    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><OurStory /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
+    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><OurStory /><CustomerStories /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
         <aside className="theme-panel" aria-label="Temas del catálogo">

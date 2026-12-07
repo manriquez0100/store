@@ -19,22 +19,44 @@ export function wrap(context: CanvasRenderingContext2D, text: string, width: num
   return lines.length ? lines : [''];
 }
 
-export async function loadCover(url?: string): Promise<HTMLImageElement | null> {
-  if (!url || !/^https?:\/\//i.test(url)) return null;
-  let objectUrl = '';
-  try {
-    // CORS-approved bytes keep the canvas exportable. No external proxy is used.
-    const response = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) return null;
-    const blob = await response.blob();
-    if (!blob.type.startsWith('image/')) return null;
-    objectUrl = URL.createObjectURL(blob);
-    const img = new Image();
-    img.src = objectUrl;
-    await img.decode();
-    return img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null;
-  } catch { return null; }
-  finally { if (objectUrl) URL.revokeObjectURL(objectUrl); }
+export function coverCandidates(url?: string, alternatives: string[] = []): string[] {
+  const candidates: string[] = [];
+  for (const value of [url, ...alternatives]) {
+    if (!value?.trim()) continue;
+    let parsed: URL;
+    try { parsed = new URL(value, document.baseURI); } catch { continue; }
+    if (!['http:', 'https:'].includes(parsed.protocol)) continue;
+    const original = parsed.href;
+    if (/(^|\.)media-amazon\.com$|(^|\.)ssl-images-amazon\.com$/i.test(parsed.hostname)) {
+      parsed.pathname = parsed.pathname.replace(/\._[^/]+_\.(jpg|jpeg|png|webp)$/i, '._SL1500_.$1');
+    } else if (parsed.hostname === 'http2.mlstatic.com') {
+      parsed.pathname = parsed.pathname.replace('/D_NQ_NP_', '/D_NQ_NP_2X_').replace('_2X_2X_', '_2X_').replace(/-[A-Z]\.(webp|jpg)$/i, '-F.$1');
+    } else if (/(^|\.)buscalibre\.com$/i.test(parsed.hostname)) {
+      parsed.pathname = parsed.pathname.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/1000x1000/');
+    }
+    candidates.push(parsed.href, original);
+  }
+  return [...new Set(candidates)];
+}
+
+export async function loadCover(url?: string, alternatives: string[] = []): Promise<HTMLImageElement | null> {
+  for (const candidate of coverCandidates(url, alternatives)) {
+    let objectUrl = '';
+    try {
+      // Only readable image bytes can be safely exported to PNG.
+      const response = await fetch(candidate, { mode: 'cors', signal: AbortSignal.timeout(12000) });
+      if (!response.ok) continue;
+      const blob = await response.blob();
+      if (!blob.type.startsWith('image/')) continue;
+      objectUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.src = objectUrl;
+      await img.decode();
+      if (img.naturalWidth > 1 && img.naturalHeight > 1) return img;
+    } catch { /* Try the original URL or another image of this same book. */ }
+    finally { if (objectUrl) URL.revokeObjectURL(objectUrl); }
+  }
+  return null;
 }
 
 export async function createTicketImage(books: Book[]): Promise<TicketImage> {
@@ -42,7 +64,7 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
   await document.fonts.ready;
   const oxxoLogo = await loadCover(new URL('/images/oxxo-original.png', document.baseURI).href);
   const covers: (HTMLImageElement | null)[] = [];
-  for (let i = 0; i < books.length; i += 4) covers.push(...await Promise.all(books.slice(i, i + 4).map(book => loadCover(book.imageUrl))));
+  for (let i = 0; i < books.length; i += 4) covers.push(...await Promise.all(books.slice(i, i + 4).map(book => loadCover(book.imageUrl, book.imageUrls))));
   const canvas = document.createElement('canvas');
   const renderer = canvas.getContext('2d');
   if (!renderer) throw new Error('No se pudo generar la imagen en este navegador.');
@@ -114,7 +136,7 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
   // Bound canvas dimensions/area on mobile while preserving the complete ticket.
   const scale = Math.min(2, 16000 / y, Math.sqrt(12_000_000 / (width * y)));
   canvas.width = Math.ceil(width * scale); canvas.height = Math.ceil(y * scale);
-  context.scale(scale, scale); context.fillStyle = '#fcf8eb'; context.fillRect(0, 0, width, y);
+  context.scale(scale, scale); context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high'; context.fillStyle = '#fcf8eb'; context.fillRect(0, 0, width, y);
   operations.forEach(operation => operation());
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('No se pudo crear el PNG.')), 'image/png'));
   return { blob, missingCovers: covers.filter((cover, index) => !cover && !!books[index].imageUrl).length };

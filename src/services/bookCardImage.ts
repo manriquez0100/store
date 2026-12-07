@@ -14,7 +14,8 @@ export function shortSummary(description?: string): string {
 
 export async function createBookCardImage(book: Book): Promise<{ blob: Blob; missingCover: boolean }> {
   await document.fonts.ready;
-  const cover = await loadCover(book.imageUrl);
+  const cover = await loadCover(book.imageUrl, book.imageUrls);
+  if (!cover) throw new Error('No pudimos cargar la portada para exportarla. Reintenta en unos segundos o prueba otra imagen del libro.');
   const canvas = document.createElement('canvas');
   const renderer = canvas.getContext('2d');
   if (!renderer) throw new Error('Este navegador no permite generar la tarjeta.');
@@ -37,17 +38,13 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   }
   box(0, 0, width, 59, '#293e23');
   text('LOS LIBROS DE LA BUENA MEMORIA', 23, 'bold 13px Arial', '#f6f2df', 18);
-  box(inset, 80, contentWidth, 275, tones[source] ?? '#e7e9d9');
+  box(inset, 80, contentWidth, 365, tones[source] ?? '#e7e9d9');
   if (cover) operations.push(() => {
-    const ratio = Math.min(400 / cover.naturalWidth, 245 / cover.naturalHeight);
+    const ratio = Math.min(400 / cover.naturalWidth, 335 / cover.naturalHeight);
     const w = cover.naturalWidth * ratio, h = cover.naturalHeight * ratio;
-    context.drawImage(cover, (width - w) / 2, 95 + (245 - h) / 2, w, h);
+    context.drawImage(cover, (width - w) / 2, 95 + (335 - h) / 2, w, h);
   });
-  else {
-    box(190, 106, 160, 224, '#344d2b');
-    operations.push(() => { context.font = '38px Georgia'; context.fillStyle = '#e1e8bb'; context.fillText('LBM', 222, 230); });
-  }
-  let y = 377;
+  let y = 467;
   y += text(book.title, y, '29px Georgia', '#263b22', 34) + 9;
   y += text(book.author, y, '13px Arial', '#6b7d54', 18) + 18;
   box(inset, y, contentWidth, 1, '#c5cead'); y += 18;
@@ -65,9 +62,9 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   box(inset, y, contentWidth, 1, '#c5cead'); y += 17;
   y += text(`Escríbenos por WhatsApp: +${WHATSAPP_NUMBER}`, y, 'bold 12px Arial', '#344c2a', 17) + 7;
   y += text(book.priceIncludesShipping === false ? 'Envío a México y precio total por confirmar con la librería.' : 'Confirma disponibilidad y entrega con la librería.', y, '10px Arial', '#78876a', 15) + 25;
-  const scale = Math.min(2, 16000 / y, Math.sqrt(12_000_000 / (width * y)));
+  const scale = Math.min(3, 16000 / y, Math.sqrt(12_000_000 / (width * y)));
   canvas.width = Math.ceil(width * scale); canvas.height = Math.ceil(y * scale);
-  context.scale(scale, scale); context.fillStyle = '#fcf8eb'; context.fillRect(0, 0, width, y);
+  context.scale(scale, scale); context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high'; context.fillStyle = '#fcf8eb'; context.fillRect(0, 0, width, y);
   operations.forEach(draw => draw());
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('No se pudo generar el PNG.')), 'image/png'));
   return { blob, missingCover: !cover };

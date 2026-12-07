@@ -57,3 +57,8 @@ html[data-theme=dark] .oxxo-dialog .ticket-before-pay{background:var(--surface-g
 .book-share-card>small{overflow-wrap:anywhere}
 
 .book-title-link,.cover-button{text-decoration:none}.store-page>footer a{color:inherit;text-underline-offset:4px}
+/* Seller information follows the active light/dark palette. */
+.detail-layout .abebooks-offer :is(h3,dd,summary,.seller-reputation){color:var(--ink)}
+.detail-layout .abebooks-offer :is(dt,p,.international-price-note,.offer-shipping-status){color:var(--muted)}
+html[data-theme=dark] .abebooks-offer .seller-stars{color:#758b77}
+html[data-theme=dark] .abebooks-offer .seller-stars-filled{color:#e8c568}

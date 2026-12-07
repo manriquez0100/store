@@ -34,7 +34,7 @@ export function BookShareCard({ book }: { book: Book }) {
         const saved = await saveBookCard(result.blob, book.title, destination);
         setStatus(`${saved}${result.missingCover ? ' Se usó una portada neutra porque no se pudo cargar la imagen.' : ''}`);
       }
-    } catch (error) { setStatus((error as Error).name === 'AbortError' ? 'Guardado cancelado.' : action === 'copy' ? 'No se pudo copiar la tarjeta. Permite el portapapeles o usa «Descargar tarjeta».' : 'No se pudo guardar la tarjeta. Comprueba el acceso a la carpeta e intenta de nuevo.'); }
+    } catch (error) { image.current = null; setStatus((error as Error).message?.startsWith('No pudimos cargar la portada') ? (error as Error).message : (error as Error).name === 'AbortError' ? 'Guardado cancelado.' : action === 'copy' ? 'No se pudo copiar la tarjeta. Permite el portapapeles o usa «Descargar tarjeta».' : 'No se pudo guardar la tarjeta. Comprueba el acceso a la carpeta e intenta de nuevo.'); }
     finally { setBusy(''); }
   }
   async function changeFolder() {
