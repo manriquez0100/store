@@ -1,5 +1,6 @@
 export type Book = {
   id: string;
+  promotionCostFloor?:number; regularPrice?:number; promotionId?:string; promotionPrice?:number; promotionRegularPrice?:number; promotionExpiresAt?:string;
   title: string;
   author: string;
   publisher: string;

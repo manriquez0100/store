@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const exports={};
+vm.runInNewContext(ts.transpileModule(readFileSync('src/services/promotionPrice.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports});
+const b={id:'book',title:'Regalo',price:899,promotionId:exports.CHRISTMAS_ID,promotionPrice:799,promotionRegularPrice:899,promotionExpiresAt:exports.CHRISTMAS_END};
+const before=Date.parse('2026-12-20T23:59:59-06:00'),after=Date.parse(exports.CHRISTMAS_END);
+const sale=exports.applyPromotion(b,before);
+assert.equal(sale.price,799);assert.equal(sale.regularPrice,899);
+assert.equal(exports.applyPromotion(sale,after).price,899);
+assert.equal(exports.applyPromotion({...b,price:999},before).price,999);
+assert.equal(exports.applyPromotion({...b,promotionPrice:800},before).price,899);
+assert.equal(exports.applyPromotion({...b,promotionCostFloor:850},before).price,899);
+assert.equal(exports.christmasActive(after),false);
+console.log('Christmas prices passed: 99 endings, expiry, supplier changes and Mexico City cutoff.');

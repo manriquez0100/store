@@ -63,3 +63,6 @@ for(let n=1;n<=catalogPages;n++){
 const urls=['/','/catalogo/',...Array.from({length:Math.max(0,catalogPages-1)},(_,i)=>`/catalogo/pagina-${i+2}/`),...books.map(b=>pathFor(b.id))];
 await writeFile('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(path=>`<url><loc>${escape(origin+path)}</loc></url>`).join('\n')+'\n</urlset>');
 console.log(`SEO generated: ${books.length} book pages, ${catalogPages} catalog pages and sitemap.`);
+
+await mkdir('dist/ofertas-navidenas',{recursive:true});
+await writeFile('dist/ofertas-navidenas/index.html',page('Ofertas navideñas | '+brand,'Libros en promoción hasta el 20 de diciembre de 2026. Consulta precios y llegada.','/ofertas-navidenas/','<h1>Ofertas navideñas</h1><p>Promoción hasta el 20 de diciembre de 2026. Consulta las ofertas vigentes y la llegada de cada libro.</p><a href="/">Volver a la librería</a>',website));

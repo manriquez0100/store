@@ -10,7 +10,8 @@ function load(path, dependencies = {}) {
   vm.runInNewContext(compiled, { exports, require: name => dependencies[name] });
   return exports;
 }
-const cart = load('./src/services/guestCart.ts');
+const promotions=load('./src/services/promotionPrice.ts');
+const cart = load('./src/services/guestCart.ts',{'./promotionPrice':promotions});
 const checkout = load('./src/services/checkout.ts', { './catalogRepository': { getCatalogBook() { throw Error('Unexpected network'); } } });
 const a = { id: 'a', title: 'Libro A', author: 'Autora', price: 10.10, stock: 1, imageUrl: 'https://example.test/a.webp', secret: 'do not persist' };
 const b = { ...a, id: 'b', title: 'Libro B', price: 20.20, priceIncludesShipping: false };

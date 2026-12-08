@@ -1,3 +1,4 @@
+import { applyPromotion } from './promotionPrice';
 import type { Book } from '../types';
 
 export const CART_KEY = `guest-cart-v1:${import.meta.env.VITE_FIREBASE_PROJECT_ID ?? 'local'}`;
@@ -9,14 +10,15 @@ export function cartBook(value: unknown): Book | null {
   if (typeof raw.id !== 'string' || !raw.id || raw.id.includes('/') || typeof raw.title !== 'string' || !raw.title.trim()) return null;
   const text = (key: string, fallback = '') => typeof raw[key] === 'string' ? (raw[key] as string) : fallback;
   const number = (key: string, fallback = 0) => typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.max(0, raw[key] as number) : fallback;
-  return {
+  return applyPromotion({
+    promotionCostFloor:typeof raw.promotionCostFloor==='number'?raw.promotionCostFloor:undefined,regularPrice:typeof raw.regularPrice==='number'?raw.regularPrice:undefined,promotionId:text('promotionId'),promotionPrice:typeof raw.promotionPrice==='number'?raw.promotionPrice:undefined,promotionRegularPrice:typeof raw.promotionRegularPrice==='number'?raw.promotionRegularPrice:undefined,promotionExpiresAt:text('promotionExpiresAt'),
     id: raw.id, title: raw.title, author: text('author', 'Autor no disponible'),
     publisher: text('publisher'), price: number('price'), description: text('description'),
     category: text('category'), format: text('format'), pages: number('pages'), isbn: text('isbn'),
     stock: number('stock', 1), delivery: text('delivery'), coverTone: text('coverTone', 'midnight'),
     imageUrl: /^https?:\/\//i.test(text('imageUrl')) ? text('imageUrl') : '', source: text('source'),
     priceIncludesShipping: typeof raw.priceIncludesShipping === 'boolean' ? raw.priceIncludesShipping : undefined,
-  };
+  });
 }
 
 export function parseCart(raw: string | null): Book[] {

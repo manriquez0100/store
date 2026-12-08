@@ -1,3 +1,4 @@
+import { applyPromotion, CHRISTMAS_ID } from './promotionPrice';
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
 import { matchesBook, normalizeSearch } from './catalogSearch';
@@ -28,7 +29,7 @@ type FirestoreValue = Record<string, FirestoreField>;
  * The Firestore REST API returns fields wrapped in type objects;
  * this function extracts the raw values.
  */
-function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
+export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
   const fields = doc.fields;
   const getString = (key: string) => fields[key]?.stringValue ?? '';
   const getNumber = (key: string) => {
@@ -43,7 +44,9 @@ function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
     return Number.isFinite(value) ? value : 0;
   };
 
-  return {
+  return applyPromotion({
+    promotionCostFloor:getNumber('totalCostMXN')||(!['abebooks','tobeiradeoza'].includes(getString('source'))&&(getString('currency')||'MXN')==='MXN'&&getNumber('priceOriginalValue')?getNumber('priceOriginalValue')+getNumber('shippingCostMXN'):0),
+    promotionId:getString('promotionId'),promotionPrice:getNumber('promotionPrice'),promotionRegularPrice:getNumber('promotionRegularPrice'),promotionExpiresAt:getString('promotionExpiresAt'),
     id: doc.name.split('/').at(-1) || getString('id'),
     title: getString('title') || getString('titulo'),
     author: getString('author') || getString('autor') || 'Autor no disponible',
@@ -84,7 +87,7 @@ function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }): Book {
       ? getNumber('sellerRating') : undefined,
     shippingNotes: getString('shippingNotes'),
     priceIncludesShipping: fields.priceIncludesShipping?.booleanValue,
-  };
+  });
 }
 
 export type CatalogPage = {
@@ -212,7 +215,7 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
   const cached = pageCache.get(key);
   // Search results, including empty results, always come from a live Firebase
   // request. Cache is reserved for browsing the home catalog without a query.
-  if (!query.trim() && !refresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  if (!query.trim() && !refresh && cached && Date.now() - cached.at < CACHE_MS) return {...cached.value,books:cached.value.books.map(book=>applyPromotion(book))};
   const pending = inFlight.get(key);
   if (pending) return pending;
   const loading = (async () => {
@@ -240,7 +243,7 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
 
 export async function getCatalogBook(id: string, refresh = false): Promise<Book> {
   const cached = bookCache.get(id);
-  if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return applyPromotion(cached.value);
   const book = source === 'mock' ? mockBooks.find(item => item.id === id)
     : mapFirestoreBook(await request(`${base}/${collection}/${encodeURIComponent(id)}`) as { name: string; fields: FirestoreValue });
   if (!book) throw new Error('No encontramos ese libro.');
@@ -259,4 +262,14 @@ export async function getCatalogRecommendations(excludeId: string): Promise<Book
   }
   const settled = await Promise.allSettled(ids.slice(0, 4).map(id => getCatalogBook(id)));
   return settled.flatMap(item => item.status === 'fulfilled' && item.value.stock > 0 ? [item.value] : []);
+}
+
+export async function getChristmasPage(after=''):Promise<{books:Book[];next:string}>{
+  const rows=await request(`${base}:runQuery`,{structuredQuery:{from:[{collectionId:collection}],
+    where:{fieldFilter:{field:{fieldPath:'promotionId'},op:'EQUAL',value:{stringValue:CHRISTMAS_ID}}},
+    orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],limit:21,
+    ...(after?{startAt:{values:[{referenceValue:`projects/${projectId}/databases/(default)/documents/${collection}/${after}`}],before:false}}:{})
+  }}) as {document?:{name:string;fields:FirestoreValue}}[];
+  const documents=rows.flatMap(r=>r.document?[r.document]:[]),current=documents.slice(0,20);
+  return {books:current.map(mapFirestoreBook).filter(b=>b.regularPrice!==undefined&&b.stock>0),next:documents.length>20?current.at(-1)!.name.split('/').at(-1)!:''};
 }

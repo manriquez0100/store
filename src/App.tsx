@@ -1,3 +1,4 @@
+import { ChristmasBanner, ChristmasOffers, BookPrice } from './ChristmasOffers';
 import { bookPath, routeBookId, navigateStore, readStaticBook } from './services/bookRoutes';
 import { updatePageSeo } from './services/pageSeo';
 import { WorldSearchIcon } from './WorldSearchIcon';
@@ -100,9 +101,9 @@ function Pagination({ currentPage, totalPages, onPageChange }: {
 }
 
 function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: string) => void; onAdd: (book: Book) => void; inCart: boolean }) {
-  return <article className="book-card source-frame" data-source={bookSource(book.source).id}>
+  return <article className={`book-card source-frame ${book.regularPrice?'is-gift':''}`} data-source={bookSource(book.source).id}>
     <BookGallery book={book} onOpen={() => onOpen(book.id)} />
-    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3>{book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <p>{book.author}</p>}<small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<strong className="card-price">{money(book.price)}</strong><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
+    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3>{book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <p>{book.author}</p>}<small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<BookPrice className="card-price" book={book}/>{book.regularPrice&&<span className="gift-bow" role="img" aria-label="Oferta navideña"><svg viewBox="0 0 40 36" fill="currentColor"><path d="M20 15C-3 17 0-8 16 5l4 8 4-8C40-8 43 17 20 15ZM17 18 8 34l-2-8-6 1 13-13Zm6 0 9 16 2-8 6 1-13-13Z"/></svg></span>}<button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
   </article>;
 }
 
@@ -174,6 +175,7 @@ function App() {
   const promptedQueries=useRef(new Set<string>());
   const streamBooks=useRef<{requestId:string;query:string;books:Map<string,Book>;pending:Set<string>}>({requestId:'',query:'',books:new Map(),pending:new Set()});
   const [mpBooks, setMpBooks] = useState<Book[] | null>(() => new URLSearchParams(location.search).has('pedido') ? [] : null);
+  const [christmasPage,setChristmasPage]=useState(location.pathname==='/ofertas-navidenas/');
   const [cartOpen, setCartOpen] = useState(location.hash === '#/carrito');
   const [ticketBooks, setTicketBooks] = useState<Book[] | null>(null);
   const [checking, setChecking] = useState(false);
@@ -213,14 +215,14 @@ function App() {
   }
 
   useEffect(() => {
-    const onHashChange = () => { setSelectedId(selectedBookId()); setCartOpen(location.hash === '#/carrito'); };
+    const onHashChange = () => { setChristmasPage(location.pathname==='/ofertas-navidenas/'); setSelectedId(selectedBookId()); setCartOpen(location.hash === '#/carrito'); };
     addEventListener('hashchange', onHashChange);
     addEventListener('popstate', onHashChange);
     return () => { removeEventListener('hashchange', onHashChange); removeEventListener('popstate', onHashChange); };
   }, []);
 
   useEffect(() => {
-    if (selectedId || cartOpen) return;
+    if (selectedId || cartOpen || christmasPage) return;
     let cancelled = false;
     setLoading(true);
     setError('');
@@ -236,7 +238,7 @@ function App() {
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
       .finally(() => { if (!cancelled) { setLoading(false); setRefreshing(false); } });
     return () => { cancelled = true; };
-  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, order, shelf, cartOpen]);
+  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, order, shelf, cartOpen, christmasPage]);
 
   useEffect(() => {
     checkoutEpoch.current++;
@@ -272,7 +274,7 @@ function App() {
   }, [selectedId]);
 
   const selectedBook = books.find((book) => book.id === selectedId) ?? (detailBook?.id === selectedId ? detailBook : null);
-  useEffect(() => { if (!selectedId || selectedBook) updatePageSeo(selectedBook, cartOpen); }, [selectedId, selectedBook, cartOpen]);
+  useEffect(() => { if (!selectedId || selectedBook) updatePageSeo(selectedBook, cartOpen); }, [selectedId, selectedBook, cartOpen, christmasPage]);
   const totalPages = Math.ceil(total / BOOKS_PER_PAGE);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
   const pageBooks = books;
@@ -289,7 +291,7 @@ function App() {
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
   const goHome = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => { setQuery(value); };
-  const submitSearch = () => { if (selectedId || cartOpen) { navigateStore('/'); setSelectedId(null); setCartOpen(false); } setAppliedQuery(query.trim()); setPage(1); setRefreshing(true); setRefreshVersion(version => version + 1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const submitSearch = () => { if (selectedId || cartOpen || christmasPage) { navigateStore('/'); setSelectedId(null); setCartOpen(false); } setAppliedQuery(query.trim()); setPage(1); setRefreshing(true); setRefreshVersion(version => version + 1); scrollTo({ top: 0, behavior: 'instant' }); };
   const backToResults = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); scrollTo({ top: 0, behavior: 'instant' }); };
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
   const searching = Boolean(appliedQuery.trim());
@@ -359,8 +361,9 @@ function App() {
   };
 
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
+    {!selectedId&&!cartOpen&&!christmasPage&&<ChristmasBanner/>}
     <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onWorldSearch={openWorldSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} />
-    {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
+    {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : christmasPage ? <ChristmasOffers renderBook={book=><BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item=>item.id===book.id)}/>}/> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
     {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><OurStory /><CustomerStories /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
@@ -452,7 +455,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
           <div><dt>ISBN</dt><dd>{book.isbn || 'No disponible'}</dd></div>
         </dl>
       </article>
-      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><strong className="price">{money(book.price)}</strong><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <>Comprar en <b>OXXO</b> <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Paga en OXXO o por transferencia, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
+      <aside className="purchase-card"><p className="eyebrow">El siguiente capítulo empieza aquí</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><BookPrice className="price" book={book}/><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <>Comprar en <b>OXXO</b> <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Paga en OXXO o por transferencia, sin ingresar datos bancarios en esta página. Abre tu ticket y te acompañamos por WhatsApp.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
     </section>
     <section className="purchase-steps"><p className="eyebrow">Con atención de principio a fin</p><div><p><b>01</b> Confirma el ejemplar y la entrega con nosotros.</p><p><b>02</b> Deposita en OXXO y envíanos tu comprobante.</p><p><b>03</b> Coordinamos el envío contigo por WhatsApp.</p></div></section>
     {recommendations.length > 0 && <section className="book-recommendations" aria-labelledby="recommendations-title"><div className="recommendations-heading"><div><p className="eyebrow">Más libros por descubrir</p><h2 id="recommendations-title">Ofertas top para ti</h2></div><p>Más historias para tu próxima lectura.</p></div><div className="book-grid">{recommendations.map(item => <BookCard key={item.id} book={item} onOpen={onOpen} onAdd={onAdd} inCart={cart.some(selected => selected.id === item.id)} />)}</div></section>}
