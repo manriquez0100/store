@@ -37,8 +37,10 @@ function cloudFixture(previousMode='test',options={}){
   const total=priorBooks.reduce((n,b)=>n+Math.round(b.price*100),0);
   const delivery={...customer,phone:'+52'+customer.phone};
   let request={ownerId:'owner',orderId:priorId,bookIds:priorBooks.map(b=>b.id),expectedCents:total,customer:delivery,status:options.status||'ready',createdAt:options.createdAt||new Date(Date.now()-120000).toISOString(),quotaAt:options.quotaAt||new Date().toISOString(),requestCount:options.requestCount||1};
+  if(options.affiliateCode)request.affiliateCode=options.affiliateCode;
   cache.set('mp-purchase:fixture',priorId);
   let order={id:priorId,items:priorBooks.map(b=>({id:b.id,title:b.title,unitCents:Math.round(b.price*100)})),totalCents:total,customer:delivery,mode:previousMode,paymentStatus:'pending',expiresAt:new Date(Date.now()+600000).toISOString()};
+  if(options.affiliateCode)order.affiliate={code:options.affiliateCode,name:'Creadora'};
   if(options.order)order={...order,...options.order};
   const field=v=>typeof v==='string'?{stringValue:v}:typeof v==='boolean'?{booleanValue:v}:typeof v==='number'?{integerValue:String(v)}:Array.isArray(v)?{arrayValue:{values:v.map(field)}}:{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,v])=>[k,field(v)]))}};
   const decode=f=>f.stringValue??f.booleanValue??f.timestampValue??(f.integerValue!==undefined?Number(f.integerValue):f.arrayValue?f.arrayValue.values.map(decode):Object.fromEntries(Object.entries(f.mapValue.fields).map(([k,v])=>[k,decode(v)])));
@@ -51,8 +53,8 @@ function cloudFixture(previousMode='test',options={}){
       const write=JSON.parse(options.body).writes[0];assert.ok(write.update.name.includes('/mp_cloud_checkout_requests/owner'));
       assert.ok(!write.update.fields.paymentStatus);request=Object.fromEntries(Object.entries(write.update.fields).map(([k,v])=>[k,decode(v)]));commits++;return {ok:true};
     }
-    if(url.endsWith('/payments/prepare')){order={id:request.orderId,items:request.bookIds.map(id=>({id,title:id==='campbell'?'El héroe de las mil caras':'Libro',unitCents:request.expectedCents})),totalCents:request.expectedCents,customer:request.customer,mode:'live',paymentStatus:'pending'};request.status='ready';return {ok:true};}
-    if(url.endsWith('/sync'))return order.mode==='live'?{ok:true}:{ok:false,status:409,json:async()=>({detail:'Pedido de otro entorno.'})};
+    if(url.endsWith('/payments/prepare')){order={id:request.orderId,items:request.bookIds.map(id=>({id,title:id==='campbell'?'El héroe de las mil caras':'Libro',unitCents:request.expectedCents})),totalCents:request.expectedCents,customer:request.customer,mode:'live',paymentStatus:'pending'};request.status='ready';return {ok:true,json:async()=>({ok:true})};}
+    if(url.endsWith('/sync'))return order.mode==='live'?{ok:true,json:async()=>({ok:true})}:{ok:false,status:409,json:async()=>({detail:'Pedido de otro entorno.'})};
     if(url.endsWith('/mp_cloud_checkout_requests/owner'))return {ok:true,json:async()=>({fields:field(request).mapValue.fields})};
     if(url.includes('/mp_orders/'))return {ok:true,json:async()=>({fields:field(order).mapValue.fields})};
     throw new Error('Unexpected cloud URL: '+url);
@@ -154,3 +156,20 @@ assert.equal(privateFailure.api.paymentLogs().length,50,'diagnostics must stay b
 privateFailure.cache.set(privateFailure.api.paymentLogKey,'invalid JSON');
 assert.equal(privateFailure.api.paymentLogs().length,0,'damaged storage cannot break checkout');
 console.log('Payment logs passed: HTTP/provider status, cooldown/quota causes, persistence, 50-entry limit and no personal data or secrets.');
+const referred=cloudFixture('live');
+const referredId=await referred.api.requestPurchase([{id:'b',stock:1,price:123.45}],customer,'LEER5');
+assert.notEqual(referredId,referred.priorId,'adding an affiliate cannot reuse an unattributed order');
+assert.equal(referred.request.affiliateCode,'LEER5');
+assert.equal(referred.request.expectedCents,12345,'a referral does not discount the charge');
+assert.ok(!('affiliate' in referred.request),'the buyer does not supply a trusted creator name');
+const sameAffiliate=cloudFixture('live',{affiliateCode:'LEER5'});
+assert.equal(await sameAffiliate.api.requestPurchase([{id:'b',stock:1,price:123.45}],customer,'LEER5'),sameAffiliate.priorId);
+assert.equal(sameAffiliate.commits,0);
+const changedAffiliate=cloudFixture('live',{affiliateCode:'LEER5'});
+assert.notEqual(await changedAffiliate.api.requestPurchase([{id:'b',stock:1,price:123.45}],customer,'OTRO'),changedAffiliate.priorId);
+assert.equal(changedAffiliate.request.affiliateCode,'OTRO');
+const removedAffiliate=cloudFixture('live',{affiliateCode:'LEER5'});
+assert.notEqual(await removedAffiliate.api.requestPurchase([{id:'b',stock:1,price:123.45}],customer),removedAffiliate.priorId);
+assert.equal(removedAffiliate.request.affiliateCode,undefined);
+await assert.rejects(cloudFixture('live').api.requestPurchase([{id:'b',stock:1,price:123.45}],customer,'TOOLONG'),/código/);
+console.log('Affiliate checkout passed: attribution persists, totals are unchanged, and adding/changing/removing a code isolates cached orders.');

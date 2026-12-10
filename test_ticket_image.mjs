@@ -9,7 +9,9 @@ function load(file, globals = {}, dependencies = {}) {
   vm.runInNewContext(code, { exports, ...globals, require: name => dependencies[name] });
   return exports;
 }
-const payment = load('./src/services/paymentInstructions.ts');
+const money=load('./src/services/money.ts');
+const delivery=load('./src/services/delivery.ts');
+const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery});
 let texts = [], canvas, scale = 1;
 const context = {
   font: '', fillStyle: '', textBaseline: '',
@@ -18,11 +20,11 @@ const context = {
   beginPath() {}, roundRect() {}, fill() {}, fillRect() {}, drawImage() {},
   scale(value) { scale = value; },
 };
-const document = { fonts: { ready: Promise.resolve() }, createElement() {
+const document = { baseURI:'https://store.example/', fonts: { ready: Promise.resolve() }, createElement() {
   canvas = { width: 0, height: 0, getContext: () => context, toBlob: callback => callback(new Blob(['png-test'], { type: 'image/png' })) };
   return canvas;
 } };
-const { createTicketImage } = load('./src/services/ticketImage.ts', { document, Blob, URL, AbortSignal, fetch: async () => { throw Error('CORS'); } }, { './paymentInstructions': payment });
+const { createTicketImage } = load('./src/services/ticketImage.ts', { document, Blob, URL, AbortSignal, fetch: async () => { throw Error('CORS'); } }, { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
 const book = { id: 'a', title: 'Libro A', author: 'Autora', price: 849.9, stock: 1, delivery: '10 días', imageUrl: 'https://example.test/blocked.jpg' };
 const result = await createTicketImage([book, { ...book, id: 'b', title: 'Libro B', price: 1390.02 }]);
 assert.equal(result.blob.type, 'image/png');

@@ -1,4 +1,6 @@
+import { browserDownload } from './services/cardDownload';
 import { useEffect, useRef, useState } from 'react';
+import { withDeliveryBase } from './services/delivery';
 import type { Book } from './types';
 import { contactLink, estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount, paymentTotal } from './services/paymentInstructions';
 import { bookSource } from './services/bookSource';
@@ -16,7 +18,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
   const [exporting, setExporting] = useState('');
   const [imageStatus, setImageStatus] = useState('');
   const imageTask = useRef<{ key: string; promise: Promise<TicketImage> } | null>(null);
-  const books = selectedBooks ?? (book ? [book] : []);
+  const [books] = useState(()=>(selectedBooks ?? (book ? [book] : [])).map(item=>withDeliveryBase(item)));
   const amount = paymentTotal(books);
   const summary = books.map((item, index) => `${index + 1}. «${item.title}» — ${paymentAmount(item) ?? 'Total con envío por confirmar'}`).join('\n');
   const message = amount
@@ -67,10 +69,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
         setImageStatus(`Imagen copiada. Pégala en Messenger con Ctrl+V.${result.missingCovers ? ' Algunas portadas no pudieron cargarse; los datos del ticket están completos.' : ''}`);
       } else {
         const result = await getImage();
-        const url = URL.createObjectURL(result.blob);
-        const link = document.createElement('a');
-        link.href = url; link.download = `ticket-libreria-${Date.now()}.png`; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        browserDownload(result.blob,`ticket-libreria-${Date.now()}.png`);
         setImageStatus(`Imagen descargada. Puedes adjuntarla en Messenger.${result.missingCovers ? ' Algunas portadas no pudieron cargarse; los datos del ticket están completos.' : ''}`);
       }
     } catch {

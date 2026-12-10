@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const exports={},drawn=[],photos=[];let canvas,clipped=false;
+const ctx={font:'',measureText:t=>({width:t.length*12}),fillText:(text,x,y)=>drawn.push({text,x,y}),createLinearGradient:()=>({addColorStop(){}}),fillRect(){},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},quadraticCurveTo(){},closePath(){},fill(){},roundRect(){},save(){},restore(){},arc(){},clip(){clipped=true;},drawImage:(...args)=>photos.push(args)};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/affiliateCardImage.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Blob,require:name=>{assert.equal(name,'./affiliatePhoto');return {loadAffiliatePhoto:async value=>{assert.equal(value,'fixture');return {naturalWidth:512,naturalHeight:384};}};},document:{createElement(){canvas={getContext:()=>ctx,toBlob:fn=>fn(new Blob(['png'],{type:'image/png'}))};return canvas;}}});
+const image=await exports.createAffiliateCardImage({code:'LEER5',name:'María López',email:'private@example.test',phone:'private-phone'});
+assert.equal(image.type,'image/png');assert.equal(canvas.width,1200);assert.equal(canvas.height,1500);
+for(const text of ['LOS LIBROS DE','LA BUENA MEMORIA','LEER5','María López','¡Gracias por tu apoyo!','Te ayudamos a buscar el libro que no has encontrado,','y lo llevamos a tu domicilio!'])assert.ok(drawn.some(row=>row.text===text));
+assert.ok(drawn.every(row=>!row.text.includes('private')));
+assert.equal(photos.length,0);
+drawn.length=0;const name='A'.repeat(120);await exports.createAffiliateCardImage({code:'A',name});
+assert.equal(drawn.filter(row=>/^A+$/.test(row.text)&&row.y>=1080&&row.y<1200).map(row=>row.text).join(''),name);
+await exports.createAffiliateCardImage({code:'LEER5',name:'Creadora',photoDataUrl:'fixture'});
+assert.equal(photos.length,1);assert.equal(clipped,true);assert.equal(photos[0][3],photos[0][4],'photo crop is square');
+await assert.rejects(exports.createAffiliateCardImage({code:'bad!',name:'Nombre'}));
+console.log('Tarjeta de afiliado: PNG 1200×1500, nombre completo, código y ausencia de datos privados verificados.');

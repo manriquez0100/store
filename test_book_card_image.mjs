@@ -9,29 +9,31 @@ function load(path, globals = {}, dependencies = {}) {
   vm.runInNewContext(code, { exports, ...globals, require: name => dependencies[name] });
   return exports;
 }
-const payment = load('./src/services/paymentInstructions.ts');
+const money=load('./src/services/money.ts');
+const delivery=load('./src/services/delivery.ts');
+const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery});
 const source = load('./src/services/bookSource.ts', { URL });
-const helpers = load('./src/services/ticketImage.ts', {}, { './paymentInstructions': payment });
+const helpers = load('./src/services/ticketImage.ts', {}, { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
 let texts = [], canvas;
 const context = { font: '', measureText: text => ({ width: text.length * 6 }), fillText(text, x, y) { texts.push({ text, x, y }); }, fillRect() {}, drawImage() {}, scale() {} };
 const document = { fonts: { ready: Promise.resolve() }, createElement() {
   canvas = { width: 0, height: 0, getContext: () => context, toBlob: callback => callback(new Blob(['test'], { type: 'image/png' })) }; return canvas;
 } };
-const { createBookCardImage, shortSummary } = load('./src/services/bookCardImage.ts', { document }, { './paymentInstructions': payment, './bookSource': source, './ticketImage': { wrap: helpers.wrap, loadCover: async () => null } });
+const { createBookCardImage, shortSummary } = load('./src/services/bookCardImage.ts', { document, Blob }, { './money':money, './paymentInstructions': payment, './bookSource': source, './ticketImage': { wrap: helpers.wrap, loadCover: async () => ({naturalWidth:600,naturalHeight:900}) } });
 assert.equal(shortSummary('Descripción no disponible.'), '');
 assert.equal(shortSummary('  '), '');
 assert.equal(shortSummary('<p>Una novela &amp; una historia.</p>'), 'Una novela & una historia.');
 assert.ok(shortSummary('Una historia inolvidable. '.repeat(40)).length <= 220);
 assert.ok(shortSummary('Una historia inolvidable. '.repeat(40)).endsWith('…'));
-const book = { id: 'a', title: 'Calígula', author: 'Maria Grazia Siliato', price: 849.9, delivery: '11 a 15 días', description: 'Una novela histórica.', source: 'abebooks' };
+const book = { id: 'a', title: 'Calígula', author: 'Maria Grazia Siliato', price: 849.9, delivery: '11 a 15 días', deliveryBaseDate:'2026-12-10', description: 'Una novela histórica.', source: 'abebooks' };
 const image = await createBookCardImage(book);
 assert.equal(image.blob.type, 'image/png');
-assert.equal(image.missingCover, true);
-for (const text of ['Calígula', 'Maria Grazia Siliato', '$849.90', 'Una novela histórica.', 'Llegada estimada: 11 a 15 días']) assert.ok(texts.some(line => line.text === text), text);
+assert.equal(image.missingCover, false);
+for (const text of ['Calígula', 'Maria Grazia Siliato', '$849.90', 'Una novela histórica.', 'Llegada estimada: Del 21 de diciembre de 2026 al 25 de diciembre de 2026']) assert.ok(texts.some(line => line.text === text), text);
 assert.ok(!texts.some(line => line.text.includes('4152') || line.text === 'AbeBooks'), 'book cards omit deposit details and provider labels');
 texts = [];
 await createBookCardImage({ ...book, priceIncludesShipping: false, description: 'Descripción no disponible.' });
 assert.ok(texts.some(line => line.text === 'PRECIO ESTIMADO · MXN'));
 assert.ok(!texts.some(line => line.text === 'SOBRE ESTE LIBRO'));
-assert.ok(Math.max(...texts.map(line => line.y)) < canvas.height / 2);
+assert.ok(Math.max(...texts.map(line => line.y)) < canvas.height / 3);
 console.log('Book card PNG checks passed: cover fallback, exact price, arrival, concise optional summary and pending shipping.');

@@ -1,7 +1,7 @@
 import { WorldSearchPrompt } from './WorldSearchPrompt';
 import { WorldSearchIcon } from './WorldSearchIcon';
 import { useEffect, useRef, useState } from 'react';
-import { cancelDeepRequest, canRecoverDeepRequest, createDeepRequest, getDeepRequest, requestKey } from './services/deepSearch';
+import { cancelDeepRequest, canRecoverDeepRequest, createDeepRequest, deepSearchQuota, getDeepRequest, requestKey } from './services/deepSearch';
 import type { DeepRequest } from './services/deepSearch';
 import './deepSearch.css';
 
@@ -56,6 +56,7 @@ export function DeepSearchPanel({ query, onResults, openRequest, onOpened, initi
   const [row, setRow] = useState<DeepRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [readError,setReadError]=useState('');
   const [storageWarning, setStorageWarning] = useState(false);
   const onResultsRef = useRef(onResults); onResultsRef.current = onResults;
   const shownResults = useRef('');
@@ -86,10 +87,10 @@ export function DeepSearchPanel({ query, onResults, openRequest, onOpened, initi
       try {
         const next = await getDeepRequest();
         if (!live) return;
-        setRow(next); setError('');
+        setRow(next); setReadError('');
         if (!next) { try { localStorage.removeItem(requestKey); } catch { /* storage unavailable */ } }
         if (active(next)) timer = setTimeout(poll, next?.status === 'pendiente' ? 30000 : 5000);
-      } catch (cause) { if (live) { setError((cause as Error).message); timer = setTimeout(poll, 30000); } }
+      } catch (cause) { if (live) { setReadError((cause as Error).message); timer = setTimeout(poll, 30000); } }
     }
     let saved = false;
     try { saved = !!localStorage.getItem(requestKey); } catch { setStorageWarning(true); }
@@ -115,7 +116,8 @@ export function DeepSearchPanel({ query, onResults, openRequest, onOpened, initi
     {row && <div className="deep-search-state"><DeepSearchProgress row={row} />{Object.keys(row.failures || {}).length > 0 && <p>Algunas librerías no pudieron consultarse. Los resultados pueden ser parciales.</p>}{active(row) && <button type="button" disabled={busy || row.cancelRequested} onClick={async () => { setBusy(true); setError(''); try { await cancelDeepRequest(); setRow(current => current ? { ...current, cancelRequested: true } : current); } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); } }}>{row.cancelRequested ? 'Cancelación solicitada' : 'Cancelar búsqueda'}</button>}{row.status === 'terminado' && <p>Los resultados de esta búsqueda se cargan automáticamente en el catálogo.</p>}
       <small>{storageWarning ? 'El navegador no permite guardar tu sesión. Mantén esta página abierta para conservar el acceso al avance.' : 'Puedes cerrar la página y volver desde este mismo navegador: conservaremos tu solicitud mientras no borres sus datos.'}{row.whatsappConsent ? ' Te avisaremos personalmente por WhatsApp cuando retomemos la búsqueda y al terminar.' : ''}</small>
     </div>}
+    {row&&!active(row)&&<p className={deepSearchQuota(row).remaining?'deep-quota':'deep-error'} role="status">{deepSearchQuota(row).remaining?`Te quedan ${deepSearchQuota(row).remaining} de 5 búsquedas en esta ventana de 24 horas.`:`Agotaste las 5 búsquedas. Podrás volver a buscar el ${new Date(deepSearchQuota(row).resetAt!).toLocaleString('es-MX',{timeZone:'America/Mexico_City'})}, hora del centro de México.`}</p>}
     {confirming&&<WorldSearchPrompt query={title} busy={busy} error={error} onClose={()=>setConfirming(false)} onConfirm={(phone,consent)=>void submit(phone,consent)}/>}
-    {error && <p className="deep-error" role="alert">{error}</p>}
+    {(error||readError) && <p className="deep-error" role="alert">{error||readError}</p>}
   </section>;
 }

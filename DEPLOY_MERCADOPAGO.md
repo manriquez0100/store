@@ -1,10 +1,17 @@
 # Publicar la rama Mercado Pago
 
+Estado actual (10 de diciembre de 2026): la tienda de producción se despliega
+desde `main` en Render. El receptor de pagos y el programa de afiliados funcionan
+en Cloudflare Workers con las credenciales existentes; no necesitan la PC
+encendida. Python y sus navegadores siguen siendo necesarios para los scrapers.
+Las instrucciones de activación local de abajo describen el modo anterior u
+opcional, no un requisito de los pagos publicados.
+
 Rama de la tienda: `feature/mercadopago`. El frontend puede seguir en el servicio actual de Render; Python y los navegadores siguen en la PC. No subas `mercadopago.env`, copias de credenciales ni el backend completo como sitio estático.
 
 ## Servicio de Render existente
 
-1. En el servicio que sirve `https://los-libros-de-la-buena-memoria-edks.onrender.com`, selecciona `feature/mercadopago` como rama a desplegar (o fusiona la rama mediante revisión cuando corresponda).
+1. En el servicio que sirve `https://los-libros-de-la-buena-memoria-edks.onrender.com`, despliega el commit aprobado de `main`.
 2. Configura Build Command: `npm ci && npm run build`. Publish Directory: `dist`.
 3. Mantén `VITE_FIREBASE_PROJECT_ID=store-ea555`, `VITE_CATALOG_SOURCE=firebase` y `VITE_FIREBASE_PUBLIC_INDEX_COLLECTION=catalog_public_index`. No necesitas secretos de Mercado Pago en Render.
 4. Despliega manualmente. `public/firebase-config.json` es configuración web pública, sin credenciales administrativas. No publiques la raíz de la carpeta, solo `dist`.

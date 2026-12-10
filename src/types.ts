@@ -13,6 +13,7 @@ export type Book = {
   searchTerms?: string[];
   stock: number;
   delivery: string;
+  deliveryBaseDate?: string;
   coverTone: string;
   imageUrl?: string;
   imageUrls?: string[];

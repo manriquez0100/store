@@ -59,18 +59,7 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
     isbn: getString('isbn'),
     searchTerms: fields.searchTerms?.arrayValue?.values?.map(value => value.stringValue ?? '') ?? [getString('textFromQuery')],
     stock: fields.availability?.booleanValue === false ? 0 : fields.stock ? Math.max(0, getNumber('stock')) : 1,
-    delivery: (() => {
-      const raw = getString('delivery') || getString('tiempo_entrega') || '15 a 20 días háb.';
-      // Transform "Envío rápido" to calculate arrival day from today (+7 days)
-      if (raw.includes('rápido') || raw.includes('rápido') || raw.includes('Rápido')) {
-        const hoy = new Date();
-        const fechaLlegada = new Date(hoy);
-        fechaLlegada.setDate(fechaLlegada.getDate() + 7);
-        const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-        return `Envío rápido (llega el ${fechaLlegada.getDate()} de ${meses[fechaLlegada.getMonth()]})`;
-      }
-      return raw;
-    })(),
+    delivery: getString('delivery') || getString('tiempo_entrega') || 'Por confirmar',
     coverTone: getString('coverTone') || 'midnight',
     imageUrl: getString('imageUrl') || getString('image_url') || getString('portada'),
     imageUrls: [...new Set([

@@ -3,9 +3,9 @@ services:
   - type: web
     runtime: static
     name: buena-memoria-mercadopago
-    branch: feature/mercadopago
+    branch: main
     autoDeployTrigger: 'off'
-    buildCommand: npm ci && npm run test:payments && npm run build
+    buildCommand: npm ci && npm run test:payments && npm run test:cards && npm run build
     staticPublishPath: dist
     envVars:
       - key: VITE_CATALOG_SOURCE

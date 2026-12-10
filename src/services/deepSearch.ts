@@ -2,10 +2,10 @@ export type DeepRequest = {
   id: string; requestId: string; query: string;
   status: 'pendiente' | 'iniciando' | 'en_proceso' | 'cancelado' | 'terminado' | 'error';
   progress?: number; message?: string; cancelRequested?: boolean; resultIds?: string[];
-  whatsapp?: string; whatsappConsent?: boolean; quotaAt?: string; requestCount?: number;
+  whatsapp?: string; whatsappConsent?: boolean; quotaAt?: string; requestCount?: number; createdAt?: string;
   failures?: Record<string, string>;
 };
-type Field = { stringValue?: string; booleanValue?: boolean; integerValue?: string; doubleValue?: number; timestampValue?: string; arrayValue?: { values?: Field[] } };
+type Field = { stringValue?: string; booleanValue?: boolean; integerValue?: string; doubleValue?: number; timestampValue?: string; arrayValue?: { values?: Field[] }; mapValue?: {fields?:Record<string,Field>} };
 type Identity = { idToken: string; refreshToken: string; localId: string; expiresAt: number };
 const project = import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const identityKey = `deep-search-identity:${project}`;
@@ -50,8 +50,28 @@ export async function identity(): Promise<Identity> {
 }
 
 function decode(value: Field): unknown {
+  if(value.mapValue)return Object.fromEntries(Object.entries(value.mapValue.fields||{}).map(([key,field])=>[key,decode(field)]));
   if (value.arrayValue) return (value.arrayValue.values || []).map(decode);
   return value.stringValue ?? value.booleanValue ?? value.timestampValue ?? value.doubleValue ?? (value.integerValue !== undefined ? Number(value.integerValue) : undefined);
+}
+
+export function deepSearchQuota(previous:DeepRequest|null, clock=Date.now()) {
+  const resetAt=Date.parse(previous?.quotaAt||'')+86400000;
+  const sameWindow=Number.isFinite(resetAt)&&clock<resetAt;
+  const remaining=sameWindow?Math.max(0,5-Number(previous?.requestCount||0)):5;
+  const cooldownSeconds=Math.max(0,Math.ceil((Date.parse(previous?.createdAt||'')+60000-clock)/1000))||0;
+  return {remaining,resetAt:sameWindow?resetAt:null,cooldownSeconds};
+}
+function newRequestProblem(previous:DeepRequest|null):string {
+  const quota=deepSearchQuota(previous);
+  if(!quota.remaining){
+    const available=new Date(quota.resetAt!).toLocaleString('es-MX',{timeZone:'America/Mexico_City'});
+    return `Agotaste tus 5 búsquedas en este navegador durante 24 horas. Podrás volver a buscar a partir del ${available}, hora del centro de México.`;
+  }
+  if(previous&&['pendiente','iniciando','en_proceso'].includes(previous.status))
+    return previous.cancelRequested?'La cancelación anterior está pendiente. Espera a que termine antes de pedir otra búsqueda.':`Ya tienes una búsqueda de «${previous.query}» en curso. Espera su resultado o cancélala para buscar otro título.`;
+  if(quota.cooldownSeconds)return `Espera ${quota.cooldownSeconds} segundos antes de solicitar otra búsqueda. Te quedan ${quota.remaining} de 5 intentos.`;
+  return '';
 }
 function encode(value: string | number | boolean): Field {
   return typeof value === 'boolean' ? { booleanValue: value } : typeof value === 'number' ? { integerValue: String(value) } : { stringValue: value };
@@ -81,16 +101,24 @@ export async function createDeepRequest(query: string, phone: string, consent: b
   const whatsapp = normalizeWhatsApp(phone);
   if (whatsapp && !consent) throw new Error('Autoriza el contacto por WhatsApp o deja el teléfono vacío.');
   const previous = await getDeepRequest();
-  if (previous && ['pendiente', 'iniciando', 'en_proceso'].includes(previous.status)) return previous;
+  if (previous && !previous.cancelRequested && ['pendiente', 'iniciando', 'en_proceso'].includes(previous.status)
+      &&previous.query.trim().toLocaleLowerCase('es')===query.toLocaleLowerCase('es'))return previous;
+  const problem=newRequestProblem(previous);if(problem)throw new Error(problem);
   const session = await identity();
   const sameWindow = previous?.quotaAt && Date.now() - Date.parse(previous.quotaAt) < 86400000;
   const fields: Record<string, Field> = Object.fromEntries(Object.entries({ ownerId: session.localId, requestId: crypto.randomUUID(), query, status: 'pendiente', whatsapp, whatsappConsent: !!whatsapp && consent, cancelRequested: false, requestCount: sameWindow ? (previous.requestCount || 1) + 1 : 1 }).map(([key, value]) => [key, encode(value)]));
   const transforms = ['createdAt', 'updatedAt', ...(!sameWindow ? ['quotaAt'] : [])].map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
   if (sameWindow) fields.quotaAt = { timestampValue: previous!.quotaAt };
   const response = await fetch(`${base()}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, signal: AbortSignal.timeout(20000), body: JSON.stringify({ writes: [{ update: { name: `projects/${project}/databases/(default)/documents/solicitudes_busqueda/${session.localId}`, fields }, currentDocument: { exists: !!previous }, updateTransforms: transforms }] }) });
-  if (!response.ok) throw new Error('No se pudo registrar la solicitud. Espera un minuto entre búsquedas; se permiten hasta 5 por día en este navegador.');
+  if (!response.ok) {
+    if(response.status===403||response.status===409){const latest=await getDeepRequest();const cause=newRequestProblem(latest);if(cause)throw new Error(cause);}
+    if(response.status===429)throw new Error('El servicio de búsquedas alcanzó temporalmente su capacidad. Tu intento no se registró; reintenta más tarde.');
+    throw new Error('No se pudo registrar la búsqueda en Firebase. Recarga la página y reintenta; si continúa, contacta a la librería.');
+  }
   try { localStorage.setItem(requestKey, 'active'); } catch { /* UI explains persistence */ }
-  return (await getDeepRequest())!;
+  // A read failing after the successful commit must not hide an accepted request.
+  const accepted:DeepRequest={id:session.localId,requestId:fields.requestId.stringValue!,query,status:'pendiente',whatsapp,whatsappConsent:!!whatsapp&&consent,requestCount:Number(fields.requestCount.integerValue),quotaAt:sameWindow?previous!.quotaAt:new Date().toISOString(),createdAt:new Date().toISOString()};
+  try{return await getDeepRequest()||accepted;}catch{return accepted;}
 }
 
 export async function cancelDeepRequest(): Promise<void> {

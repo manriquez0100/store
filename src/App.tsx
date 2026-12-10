@@ -1,4 +1,6 @@
 import { ChristmasBanner, ChristmasOffers, BookPrice } from './ChristmasOffers';
+import { AffiliateInvitation, AffiliateProgram } from './AffiliateProgram';
+import { shouldInviteAffiliate } from './services/affiliates';
 import { bookPath, routeBookId, navigateStore, readStaticBook } from './services/bookRoutes';
 import { updatePageSeo } from './services/pageSeo';
 import { WorldSearchIcon } from './WorldSearchIcon';
@@ -107,15 +109,16 @@ function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: st
   </article>;
 }
 
-function StoreHeader({ query, onChange, onSearch, onWorldSearch, onHome, onHow, onBack, cartCount, onCart, onTracking }: {
+function StoreHeader({ query, onChange, onSearch, onWorldSearch, onHome, onHow, onBack, cartCount, onCart, onTracking, onAffiliates }: {
   query: string; onChange: (value: string) => void; onSearch: () => void;
   onHome: () => void; onHow: () => void; onBack?: () => void;
   cartCount: number; onCart: () => void; onTracking: () => void;
   onWorldSearch: () => void;
+  onAffiliates: () => void;
 }) {
   return <header className="site-header store-header">
     <div className="header-row"><button className="brand" onClick={onHome} aria-label="Ir al inicio"><span>LBM</span><b>Los libros de<br />la buena memoria</b></button>
-      <nav>{onBack && <button className="back-link" onClick={onBack}>← Volver a resultados</button>}<button className="header-how" onClick={()=>{onHome();requestAnimationFrame(()=>document.getElementById('nuestra-historia')?.scrollIntoView({behavior:'smooth'}));}}>Nuestra historia</button><button className="header-how" onClick={onHow}>Cómo funciona</button><a className="header-cta" aria-label="Hablemos por WhatsApp" href={contactLink('Hola, quisiera ayuda para encontrar un libro.')} target="_blank" rel="noreferrer"><WhatsAppIcon />Hablemos por WhatsApp ↗</a><ThemeToggle /><button className="header-cart" onClick={onCart} aria-label={`Ver carrito: ${cartCount} ${cartCount === 1 ? 'libro' : 'libros'}`}>Carrito <b key={cartCount}>{cartCount}</b></button></nav>
+      <nav>{onBack && <button className="back-link" onClick={onBack}>← Volver a resultados</button>}<button className="header-how" onClick={()=>{onHome();requestAnimationFrame(()=>document.getElementById('nuestra-historia')?.scrollIntoView({behavior:'smooth'}));}}>Nuestra historia</button><button className="header-how" onClick={onHow}>Cómo funciona</button><a className="header-cta" aria-label="Hablemos por WhatsApp" href={contactLink('Hola, quisiera ayuda para encontrar un libro.')} target="_blank" rel="noreferrer"><WhatsAppIcon />Hablemos por WhatsApp ↗</a><button className="header-how" type="button" onClick={onAffiliates}>Afíliate y gana dinero recomendando libros</button><ThemeToggle /><button className="header-cart" onClick={onCart} aria-label={`Ver carrito: ${cartCount} ${cartCount === 1 ? 'libro' : 'libros'}`}>Carrito <b key={cartCount}>{cartCount}</b></button></nav>
     </div>
     <form className="catalog-search" role="search" onSubmit={event => { event.preventDefault(); onSearch(); }}>
       <label htmlFor="book-search" className="sr-only">Busca un título, autor o tema</label><span className="search-symbol" aria-hidden="true">⌕</span>
@@ -165,6 +168,14 @@ function HowItWorks() {
 }
 
 function App() {
+  const [affiliateOpen,setAffiliateOpen]=useState(()=>shouldInviteAffiliate(location));
+  useEffect(()=>{
+    const onReturn=(event:PageTransitionEvent)=>{
+      if(event.persisted&&shouldInviteAffiliate(location))setAffiliateOpen(true);
+    };
+    addEventListener('pageshow',onReturn);
+    return()=>removeEventListener('pageshow',onReturn);
+  },[]);
   const { cart, setCart, storageWarning } = useGuestCart();
   const [trackingOpen,setTrackingOpen]=useState(false);
   const [worldOpen,setWorldOpen]=useState<{id:string;query:string}|null>(null);
@@ -362,9 +373,9 @@ function App() {
 
   return <main className={`store-page ${searching ? 'is-searching' : ''}`}>
     {!selectedId&&!cartOpen&&!christmasPage&&<ChristmasBanner/>}
-    <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onWorldSearch={openWorldSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} />
+    <StoreHeader query={query} onChange={beginSearch} onSearch={submitSearch} onWorldSearch={openWorldSearch} onHome={goHome} onHow={showHow} onBack={selectedId || cartOpen ? backToResults : undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)} onAffiliates={()=>setAffiliateOpen(true)} />
     {cartOpen ? <CartPage onMercadoPago={() => setMpBooks(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={() => checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning} /> : christmasPage ? <ChristmasOffers renderBook={book=><BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item=>item.id===book.id)}/>}/> : selectedId ? selectedBook ? <BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={() => setMpBooks([selectedBook])} onAdd={addToCart} onBuy={() => checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart} /> : <section className="detail-state"><p role="status">{error || 'Buscando la ficha del libro…'}</p><button className="back-link" onClick={backToResults}>← Volver al catálogo</button></section> : <>
-    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><OurStory /><CustomerStories /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
+    {!searching && <><ServiceIntro onHow={showHow} catalogTotal={catalogTotal} /><AffiliateInvitation onOpen={()=>setAffiliateOpen(true)}/><OurStory /><CustomerStories /><SpecialistShelves selected={shelf} onSelect={selectShelf} /></>}
     <section className="catalog" id="catalogo">
       <div className="catalog-layout">
         <aside className="theme-panel" aria-label="Temas del catálogo">
@@ -402,7 +413,8 @@ function App() {
     </>}
     {!searching&&!selectedId&&!cartOpen&&<section className="order-tracking-invite"><div><h2>¿Ya esperas la llegada de tu libro?</h2><p>Consulta su avance con tu nombre, título o folio. Seguimos contigo hasta que llegue a tu hogar.</p></div><button onClick={()=>setTrackingOpen(true)}>Consultar avance de mi pedido →</button></section>}
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
-    <footer>LBM <span>·</span> Libros que vuelven a encontrarte <span>·</span> <a href="/catalogo/">Explorar el catálogo completo</a></footer>
+    <footer>LBM <span>·</span> Libros que vuelven a encontrarte <span>·</span> <a href="/catalogo/">Explorar el catálogo completo</a> <span>·</span> <button type="button" onClick={()=>setAffiliateOpen(true)}>Programa de afiliados</button></footer>
+    {affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}
     {worldPrompt&&<WorldSearchPrompt query={worldPrompt} busy={worldBusy} error={worldError} onClose={()=>setWorldPrompt('')} onConfirm={(phone,consent)=>void confirmWorldSearch(phone,consent)}/>}

@@ -19,8 +19,12 @@ async function folderStorage(value?: CardDirectory): Promise<CardDirectory | nul
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('lbm-card-downloads', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('preferences');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      let settled=false;
+      const fail=()=>{settled=true;clearTimeout(timer);reject(new Error('La preferencia de carpeta no está disponible.'));};
+      const timer=setTimeout(fail,1000);
+      request.onblocked=fail;
+      request.onsuccess = () => {clearTimeout(timer);if(settled){request.result.close();return;}settled=true;resolve(request.result);};
+      request.onerror = fail;
     });
     try {
       return await new Promise((resolve, reject) => {
@@ -36,12 +40,16 @@ async function folderStorage(value?: CardDirectory): Promise<CardDirectory | nul
   } catch { return remembered; }
 }
 
+// Restore in advance; awaiting IndexedDB inside a click can lose user activation.
+void folderStorage().then(value=>{if(value&&!remembered)remembered=value;});
+
 // Obtain permission during the download click, before generating/loading the image.
 export async function prepareCardDestination(changeFolder = false): Promise<CardDestination> {
   if (localPage()) return {kind: 'backend'};
   const picker = (window as DirectoryWindow).showDirectoryPicker;
   if (!picker) return {kind: 'browser'};
-  let directory = changeFolder ? null : remembered || await folderStorage();
+  let directory = changeFolder ? null : remembered;
+  try {
   if (directory) {
     const options = {mode: 'readwrite'} as const;
     const allowed = await directory.queryPermission(options) === 'granted'
@@ -56,9 +64,13 @@ export async function prepareCardDestination(changeFolder = false): Promise<Card
       directory = await directory.getDirectoryHandle('tarjetas', {create: true});
     }
     remembered = directory;
-    await folderStorage(directory);
+    void folderStorage(directory);
   }
   return {kind: 'folder', directory};
+  }catch(error){
+    if((error as Error).name==='AbortError')throw error;
+    return {kind:'browser'};
+  }
 }
 
 export function cardFilename(title: string) {
@@ -66,19 +78,29 @@ export function cardFilename(title: string) {
   return `tarjeta-${slug}-${Date.now()}-${crypto.randomUUID().slice(0,8)}.png`;
 }
 
-function browserDownload(blob: Blob, filename: string) {
+export function browserDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob), link = document.createElement('a');
-  link.href = url; link.download = filename; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.href = url; link.download = filename;link.hidden=true;
+  document.body?.appendChild(link);link.click();
+  setTimeout(() => {link.remove?.();URL.revokeObjectURL(url);}, 60000);
+}
+
+export function recordCardFailure(phase:string,error:unknown){
+  const name=error instanceof Error?error.name:'Error';
+  const entry={at:new Date().toISOString(),phase,name:['AbortError','NotAllowedError','SecurityError','TypeError','RangeError'].includes(name)?name:'Error'};
+  try{const rows=JSON.parse(localStorage.getItem('lbm-card-diagnostics')||'[]');localStorage.setItem('lbm-card-diagnostics',JSON.stringify([...(Array.isArray(rows)?rows:[]),entry].slice(-20)));}catch{/* diagnostics never block the export */}
+  console.warn('[tarjetas]',entry);
 }
 
 export async function saveBookCard(blob: Blob, title: string, destination: CardDestination): Promise<string> {
   const filename = cardFilename(title);
   if (destination.kind === 'folder') {
+    try{
     const file = await destination.directory.getFileHandle(filename, {create: true});
     const output = await file.createWritable();
     await output.write(blob); await output.close();
     return `Tarjeta guardada en tu carpeta «tarjetas»: ${filename}`;
+    }catch(error){recordCardFailure('folder-write',error);browserDownload(blob,filename);return 'El PNG se generó, pero no se pudo escribir en la carpeta elegida. Se inició una descarga en la carpeta habitual del navegador.';}
   }
   if (destination.kind === 'backend') {
     try {

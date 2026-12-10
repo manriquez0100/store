@@ -1,7 +1,7 @@
 import { identity, normalizeWhatsApp } from './deepSearch';
 import type { Book } from '../types';
 export type Delivery = { name:string; email:string; phone:string; street:string; number:string; interior:string; neighborhood:string; city:string; state:string; postalCode:string; references:string; country:string; consent:boolean };
-export type Purchase = { id:string; items:Array<{id:string;title:string;unitCents:number;delivery:string}>; totalCents:number; paymentStatus:string; fulfillmentStatus:string; checkoutUrl?:string; expiresAt?:string; mode:string; tracking?:string; carrier?:string };
+export type Purchase = { id:string; items:Array<{id:string;title:string;unitCents:number;delivery:string;deliveryBaseDate?:string}>; createdAt?:string; totalCents:number; paymentStatus:string; fulfillmentStatus:string; checkoutUrl?:string; expiresAt?:string; mode:string; tracking?:string; carrier?:string; affiliate?:{code:string;name:string} };
 const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
 export const purchaseKey=`mp-purchase:${project}`;
@@ -48,12 +48,13 @@ async function paymentConfiguration(){
   }).catch(e=>{cloudConfiguration=undefined;logPayment('configuration','CONFIGURATION_FAILED');throw e;});
   return cloudConfiguration;
 }
-async function cloudCall(path:string,body:object={}){
+export async function cloudCall(path:string,body:object={}){
   const config=await paymentConfiguration();if(!config.apiBase)return;
   const auth=await identity();
   let r:Response;
   try{r=await fetch(config.apiBase+path,{method:'POST',headers:{Authorization:'Bearer '+auth.idToken,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});}catch(error){logPayment('cloud','NETWORK_ERROR');throw error;}
   if(!r.ok){const error=await r.json().catch(()=>({}));logPayment('cloud','HTTP_ERROR',{httpStatus:r.status});throw Object.assign(new Error(error.detail||'El servicio de pagos no respondió. Reintenta.'),{status:r.status});}
+  return r.json();
 }
 type F={stringValue?:string;booleanValue?:boolean;integerValue?:string;timestampValue?:string;doubleValue?:number;mapValue?:{fields:Record<string,F>};arrayValue?:{values?:F[]}};
 function encode(value:unknown):F {
@@ -139,11 +140,13 @@ function checkNewRequest(previous:Record<string,unknown>|null):void {
   const remaining=Math.ceil((Date.parse(String(previous.createdAt))+60000-Date.now())/1000);
   if(remaining>0){logPayment('prepare','COOLDOWN',{retryAfterSeconds:remaining,requestCount:Number(previous.requestCount)});throw new Error(`Espera ${remaining} segundos para preparar un pedido nuevo. El pedido anterior sigue guardado; no has alcanzado el límite diario.`);}
 }
-export async function requestPurchase(books:Book[],customer:Delivery):Promise<string> {
-  try{return await preparePurchase(books,customer);}catch(error){logPayment('prepare','PREPARE_FAILED');throw error;}
+export async function requestPurchase(books:Book[],customer:Delivery,affiliateCode=''):Promise<string> {
+  try{return await preparePurchase(books,customer,affiliateCode);}catch(error){logPayment('prepare','PREPARE_FAILED');throw error;}
 }
-async function preparePurchase(books:Book[],customer:Delivery):Promise<string> {
+async function preparePurchase(books:Book[],customer:Delivery,affiliateCode:string):Promise<string> {
   clearPurchase();
+  affiliateCode=affiliateCode.trim().toUpperCase();
+  if(affiliateCode&&!/^[A-Z0-9]{1,5}$/.test(affiliateCode))throw new Error('El código debe tener de 1 a 5 letras mayúsculas o números.');
   const problems=purchaseProblems(books);
   if(problems.length)throw new Error(problems.join(' '));
   const expectedCents=books.reduce((n,book)=>n+Math.round(book.price*100),0);
@@ -153,9 +156,9 @@ async function preparePurchase(books:Book[],customer:Delivery):Promise<string> {
   const auth=await identity();
   const config=await paymentConfiguration();
   const old=await read(config.collection+'/'+auth.localId);
-  if(old && sameBookIds(old.bookIds,books) && old.expectedCents===expectedCents && sameCustomer(old.customer,delivery) && ['queued','processing','ready'].includes(String(old.status))) {
+  if(old && String(old.affiliateCode||'')===affiliateCode && sameBookIds(old.bookIds,books) && old.expectedCents===expectedCents && sameCustomer(old.customer,delivery) && ['queued','processing','ready'].includes(String(old.status))) {
     const existing=['queued','processing'].includes(String(old.status))?null:await read('mp_orders/'+old.orderId);
-    if((!existing && ['queued','processing'].includes(String(old.status))) || (existing && orderMatchesSelection(existing as Purchase,books) && sameCustomer(existing.customer,delivery) && (!config.mode||existing.mode===config.mode)&&existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
+    if((!existing && ['queued','processing'].includes(String(old.status))) || (existing && String((existing.affiliate as {code?:string}|undefined)?.code||'')===affiliateCode && orderMatchesSelection(existing as Purchase,books) && sameCustomer(existing.customer,delivery) && (!config.mode||existing.mode===config.mode)&&existing.paymentStatus==='pending' && (!existing.expiresAt || Date.parse(String(existing.expiresAt))>Date.now()))) {
       const id=String(old.orderId);try{localStorage.setItem(purchaseKey,id);}catch{/* order remains in memory */}return id;
     }
   }
@@ -163,6 +166,7 @@ async function preparePurchase(books:Book[],customer:Delivery):Promise<string> {
   const id=crypto.randomUUID();
   const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
   const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents,customer:delivery,status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
+  if(affiliateCode)fields.affiliateCode={stringValue:affiliateCode};
   if(sameWindow)fields.quotaAt={timestampValue:String(old!.quotaAt)};
   const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/${config.collection}/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})}).catch(error=>{logPayment('firebase-commit','NETWORK_ERROR');throw error;});
   if(!r.ok){

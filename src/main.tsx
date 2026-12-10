@@ -7,6 +7,7 @@ import './storefront.css';
 import './editorial.css';
 import './artaud.css';
 import './story.css';
+import './readability.css';
 
 migrateBookLink();
 createRoot(document.getElementById('root')!).render(

@@ -11,7 +11,8 @@ service cloud.firestore {
       function validCheckout() {
         let d = request.resource.data;
         let c = d.customer;
-        return d.keys().hasOnly(['ownerId','orderId','bookIds','expectedCents','customer','status','createdAt','updatedAt','quotaAt','requestCount'])
+        return d.keys().hasOnly(['ownerId','orderId','bookIds','expectedCents','customer','status','createdAt','updatedAt','quotaAt','requestCount','affiliateCode'])
+          && (!('affiliateCode' in d) || (d.affiliateCode is string && d.affiliateCode.matches('^[A-Z0-9]{1,5}$')))
           && d.ownerId == owner && d.orderId is string && d.orderId.matches('^[a-f0-9-]{36}$')
           && d.bookIds is list && d.bookIds.size() >= 1 && d.bookIds.size() <= 20
           && d.expectedCents is int && d.expectedCents > 0 && d.expectedCents <= 100000000

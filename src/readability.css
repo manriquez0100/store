@@ -1,0 +1,15 @@
+/* Shared text tokens keep foregrounds paired with the active surface. */
+:root{--muted:#3f583e;--error-ink:#8b2f22;--error-paper:#fff0eb}
+html[data-theme=dark]{--muted:#c6d7bd;--error-ink:#ffccc1;--error-paper:#492b28}
+.book-card-info .book-title-link,.detail-copy>h1,.detail-copy>h2,.cart-heading h1,.cart-line-info h2,.book-share-card a{color:var(--ink)}
+.book-share-card :is(p,small),.detail-copy :is(dt,dd),.abebooks-offer :is(p,dt,dd,summary,span),.international-price-note,.ticket-sheet :is(.ticket-instructions,.ticket-commission,.ticket-kicker,.ticket-item-count,.ticket-line-info>span,.ticket-line-info>small,.ticket-footnote,.ticket-image-status){color:var(--muted)}
+.deep-search .deep-error,.world-search-dialog [role=alert],.tracking-body .tracking-error{color:var(--error-ink);background:var(--error-paper);padding:10px 12px;border-radius:7px}
+.book-share-card a{display:inline-block;font-size:12px;line-height:1.6;text-underline-offset:3px;margin-top:9px}
+.book-share-card button,.ticket-image-tools button{color:var(--ink);background:var(--surface-green);border-color:var(--rule)}
+.ticket-sheet .ticket-tools button{color:var(--muted)}
+.ticket-sheet .ticket-tools button:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+.mp-dialog .mp-dialog-header .mp-header-note{background:transparent;color:#e7f0de}
+html[data-theme=dark] .tracking-result .is-reached>span{background:#b9d77e;color:#15341f;border-color:#b9d77e}
+.catalog-help,.theme-button,.catalog-meta,.card-delivery{line-height:1.6}
+html[data-theme=dark] .store-page .book-price.has-discount>strong{color:#bfe99f}
+html[data-theme=dark] .store-page .book-price.has-discount del{color:#ffb6b6}

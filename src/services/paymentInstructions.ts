@@ -1,4 +1,5 @@
 import { formatMoney } from './money';
+import { deliveryEstimate } from './delivery';
 import type { Book } from '../types';
 
 export const WHATSAPP_NUMBER = '524771376775';
@@ -20,8 +21,7 @@ export function paymentTotal(books: Book[]): string | null {
 }
 
 export function estimatedArrival(book: Book): string {
-  const delivery = book.delivery?.trim();
-  return !delivery || /^(no disponible|por confirmar)$/i.test(delivery) ? 'Por confirmar con la librería' : delivery;
+  return deliveryEstimate(book.delivery,book.deliveryBaseDate);
 }
 
 export function contactLink(message: string): string {

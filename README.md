@@ -203,3 +203,61 @@ al igual que la confirmación visual del carrito. No se añadieron dependencias.
 Las etiquetas promocionales heredadas no se presentan como garantías de rareza,
 primera edición, descuento o disponibilidad. Se mantienen los colores de las
 fuentes y las comprobaciones de edición existentes.
+
+## Llegadas y exportación de imágenes
+
+`src/services/delivery.ts` convierte plazos como `17 to 48 business days` en
+fechas en español. Los días hábiles se cuentan de lunes a viernes, sin calendario
+de festivos. El carrito y los tickets conservan `deliveryBaseDate`; los pedidos
+de Mercado Pago guardan la llegada calculada al preparar su cotización. Abrir
+una cotización existente no desplaza su fecha de llegada.
+
+La exportación prueba versiones de mayor resolución y las imágenes alternativas
+de la misma ficha. Si el proveedor impide leer los bytes por CORS, usa el endpoint
+`/catalog/cover` del Worker configurado en `public/payments-config.json`. Ese
+endpoint acepta solo hosts de portadas permitidos; no consulta Firebase.
+Una portada eliminada por el proveedor sigue necesitando corregirse en la ficha:
+la tarjeta informa el fallo y no exporta una imagen con «LBM» como única portada.
+
+El PNG preparado tiene un enlace de descarga directa para reintentar el guardado
+sin volver a generar la tarjeta. Los últimos veinte errores se guardan localmente
+en `lbm-card-diagnostics`, con fecha, etapa y tipo de error; no incluyen títulos,
+teléfonos, URLs ni credenciales. Los tickets pueden conservar sus datos completos
+si alguna miniatura falla, y lo indican al exportar.
+
+`src/readability.css` concentra las correcciones de contraste de ambos temas.
+Los PNG usan una paleta clara fija e independiente del tema de pantalla.
+Verificación: `npm run test:payments`, `npm run test:cards` y `npm run build`.
+
+## Consultar y compartir el código de afiliado
+
+La ventana de afiliados separa «Quiero afiliarme» de «Ya tengo un código».
+La segunda opción recupera automáticamente el código de la sesión actual si
+existe; en otro navegador permite consultar por correo, teléfono, nombre completo
+o código. El Worker usa coincidencias exactas indexadas y devuelve solo nombre
+público, código y foto opcional, sin cambiar el dueño ni exponer contactos. Los registros nuevos
+incluyen `nameKey`; los anteriores admiten el nombre tal como fue registrado, o
+correo y teléfono. Ante varias coincidencias se pide otro dato, sin adivinar.
+
+`POST /affiliates/recover` requiere la sesión de la tienda y limita los intentos
+por sesión en memoria del Worker (diez en diez minutos por instancia; no es una
+cuota persistente). No recorre la colección completa ni escribe datos al consultar.
+El registro conserva sus condiciones y la comisión de $20 por pedido entregado
+con pago aprobado.
+
+«Descargar imagen de mi código» genera un PNG de 1200 × 1500 con nombre de la
+librería, slogan, foto circular opcional, nombre del creador y código. No descarga
+imágenes ni fuentes remotas, y no incluye datos de contacto. Incluye vista previa
+y enlace para guardar el PNG ya preparado.
+
+El registro admite una foto JPG, PNG o WebP de hasta 10 MB. El navegador la
+recorta al centro, elimina los metadatos al volver a codificarla y reduce su
+resolución a 512 × 512 o menos, con un máximo de 48.000 caracteres de JPEG en
+base64. Se guarda en el mismo documento de perfil de Firestore; no necesita un
+bucket de Storage. El Worker valida formato JPEG, longitud y dimensiones.
+
+`POST /affiliates/photo` permite cambiar o quitar la foto únicamente del perfil
+de la sesión autenticada. Una consulta por nombre, correo, teléfono o código no
+autoriza a editar ese perfil: desde otro navegador puede personalizarse la foto
+para la descarga actual sin escribirla en Firebase. Las atribuciones de Mercado
+Pago conservan solo nombre y código, sin copiar la foto a los pedidos.

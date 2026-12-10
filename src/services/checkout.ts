@@ -1,4 +1,5 @@
 import { getCatalogBook } from './catalogRepository';
+import { withDeliveryBase } from './delivery';
 import type { Book } from '../types';
 
 export async function refreshCheckoutBooks(selection: Book[], load: (id: string) => Promise<Book> = id => getCatalogBook(id, true)) {
@@ -13,7 +14,7 @@ export async function refreshCheckoutBooks(selection: Book[], load: (id: string)
       const id = batch[index];
       if (result.status === 'rejected') problems[id] = 'No se pudo confirmar este libro. Reintenta o consulta con la librería.';
       else {
-        books.push(result.value);
+        books.push(withDeliveryBase({...result.value,deliveryBaseDate:selection.find(book=>book.id===id)?.deliveryBaseDate||result.value.deliveryBaseDate}));
         if (result.value.stock <= 0) problems[id] = 'Este ejemplar ya no está disponible. Quítalo para continuar.';
       }
     });

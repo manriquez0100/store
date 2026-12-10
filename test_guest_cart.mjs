@@ -11,8 +11,9 @@ function load(path, dependencies = {}) {
   return exports;
 }
 const promotions=load('./src/services/promotionPrice.ts');
-const cart = load('./src/services/guestCart.ts',{'./promotionPrice':promotions});
-const checkout = load('./src/services/checkout.ts', { './catalogRepository': { getCatalogBook() { throw Error('Unexpected network'); } } });
+const delivery=load('./src/services/delivery.ts');
+const cart = load('./src/services/guestCart.ts',{'./promotionPrice':promotions,'./delivery':delivery});
+const checkout = load('./src/services/checkout.ts', { './delivery':delivery, './catalogRepository': { getCatalogBook() { throw Error('Unexpected network'); } } });
 const a = { id: 'a', title: 'Libro A', author: 'Autora', price: 10.10, stock: 1, imageUrl: 'https://example.test/a.webp', secret: 'do not persist' };
 const b = { ...a, id: 'b', title: 'Libro B', price: 20.20, priceIncludesShipping: false };
 const selection = cart.addCartBook(cart.addCartBook([], a), b);

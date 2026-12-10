@@ -16,10 +16,11 @@ function load(file, dependencies = {}) {
   return exports;
 }
 const money = load('./src/services/money.ts');
-const payment = load('./src/services/paymentInstructions.ts', { './money': money });
+const delivery=load('./src/services/delivery.ts');
+const payment = load('./src/services/paymentInstructions.ts', { './money': money, './delivery':delivery });
 const source = load('./src/services/bookSource.ts');
-const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment });
-const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage });
+const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
+const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage, './services/delivery':delivery, './services/cardDownload':{browserDownload(){}} });
 const book = { id: 'test-book', title: 'El pájaro espino', author: 'Colleen McCullough', price: 849.9,
   delivery: '10 a 14 días hábiles', imageUrl: 'https://example.test/book.jpg' };
 assert.equal(payment.OXXO_DEPOSIT_NUMBER, '4152314360776135');
@@ -29,7 +30,7 @@ assert.equal(payment.paymentAmount({ ...book, price: 1390.02 }), '$1,390.02');
 for (const price of [0, -10, NaN, Infinity]) assert.equal(payment.paymentAmount({ ...book, price }), null);
 assert.equal(payment.paymentAmount({ ...book, priceIncludesShipping: false }), null);
 assert.equal(payment.estimatedArrival({ ...book, delivery: 'No disponible' }), 'Por confirmar con la librería');
-assert.equal(payment.estimatedArrival(book), book.delivery);
+assert.equal(payment.estimatedArrival({...book,deliveryBaseDate:'2026-12-10'}), 'Del 24 de diciembre de 2026 al 30 de diciembre de 2026');
 const ticket = renderToStaticMarkup(createElement(OxxoTicket, { book, onClose() {} }));
 assert.ok(ticket.includes('El pájaro espino'));
 assert.ok(ticket.includes('$849.90'));
