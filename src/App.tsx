@@ -26,6 +26,8 @@ import { CustomerStories } from './CustomerStories';
 import { ThemeToggle } from './ThemeToggle';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { WorldSearchPrompt } from './WorldSearchPrompt';
+import { getStorefrontStats } from './services/storefrontStats';
+import { applyPromotion } from './services/promotionPrice';
 import { createDeepRequest } from './services/deepSearch';
 import type { DeepRequest } from './services/deepSearch';
 import { formatMoney } from './services/money';
@@ -103,9 +105,10 @@ function Pagination({ currentPage, totalPages, onPageChange }: {
 }
 
 function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: string) => void; onAdd: (book: Book) => void; inCart: boolean }) {
+  book=applyPromotion(book);
   return <article className={`book-card source-frame ${book.regularPrice?'is-gift':''}`} data-source={bookSource(book.source).id}>
     <BookGallery book={book} onOpen={() => onOpen(book.id)} />
-    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3>{book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <p>{book.author}</p>}<small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<BookPrice className="card-price" book={book}/>{book.regularPrice&&<span className="gift-bow" role="img" aria-label="Oferta navideña"><svg viewBox="0 0 40 36" fill="currentColor"><path d="M20 15C-3 17 0-8 16 5l4 8 4-8C40-8 43 17 20 15ZM17 18 8 34l-2-8-6 1 13-13Zm6 0 9 16 2-8 6 1-13-13Z"/></svg></span>}<button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button></div>
+    <div className="book-card-info"><h3><a className="book-title-link" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen(book.id);}}}>{book.title}</a></h3>{book.author?.trim() && !/^no disponible[.?]?$/i.test(book.author.trim()) && <p>{book.author}</p>}<small className="card-delivery">⌁ {estimatedArrival(book)}</small>{book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}<BookPrice className="card-price" book={book}/><button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)} aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>{book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}</button>{book.regularPrice&&<span className="gift-bow" role="img" aria-label="Oferta navideña"><svg viewBox="0 0 40 36" fill="currentColor"><path d="M20 15C-3 17 0-8 16 5l4 8 4-8C40-8 43 17 20 15ZM17 18 8 34l-2-8-6 1 13-13Zm6 0 9 16 2-8 6 1-13-13Z"/></svg><span>Un libro para regalar</span></span>}</div>
   </article>;
 }
 
@@ -131,11 +134,13 @@ function StoreHeader({ query, onChange, onSearch, onWorldSearch, onHome, onHow, 
 }
 
 function ServiceIntro({ onHow, catalogTotal }: { onHow: () => void; catalogTotal: number | null }) {
+  const [titlesFound,setTitlesFound]=useState<number|null>(null);
+  useEffect(()=>{let live=true;getStorefrontStats().then(value=>{if(live)setTitlesFound(value.titlesFound);}).catch(()=>{/* Keep the documented historical minimum while offline. */});return()=>{live=false;};},[]);
   return <section className="hero service-hero" aria-label="Una librería para los libros difíciles de encontrar">
-    <div className="hero-copy"><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Especialistas en búsqueda y entrega · Desde 2021</p>
+    <div className="hero-copy"><div className="shopping-confidence"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m12 2 8 3v6c0 5-8 11-8 11S4 16 4 11V5l8-3Z"/><path d="m8 11 3 3 5-6"/></svg><div><strong>Le quitamos lo difícil a comprar libros en línea.</strong><p>Paga en OXXO o por transferencia sin ingresar los datos de tu tarjeta en nuestra tienda. También puedes elegir Mercado Pago.</p></div></div><p className="eyebrow"><span className="editorial-star" aria-hidden="true">✳</span> Especialistas en búsqueda y entrega · Desde 2021</p>
       <h1>Los libros de <em>la buena memoria.</em></h1>
       <p className="service-promise"><strong>Buscamos y llevamos a tu hogar el libro que no has encontrado.</strong>Nos especializamos en buscar libros raros, descatalogados o ese título que no has conseguido. Exploramos librerías de distintas partes del mundo para encontrarlo y llevarlo hasta tu domicilio.</p>
-      <div className="service-proof"><span className="service-found"><b>750+</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 103} /></div>
+      <div className="service-proof"><span className="service-found" aria-live="polite"><b>{titlesFound===null?'750+':titlesFound.toLocaleString('es-MX')}</b> títulos encontrados</span><CatalogReach total={catalogTotal === null ? null : catalogTotal * 103} /></div>
       <button className="hero-how" onClick={onHow}>Así buscamos y entregamos tu libro <span>↗</span></button>
     </div>
   </section>;

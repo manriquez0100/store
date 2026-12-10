@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/promotionPrice.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports});
+const book={price:1149,promotionRegularPrice:1149,promotionPrice:999,promotionCostFloor:870,promotionId:exports.CHRISTMAS_ID,promotionExpiresAt:exports.CHRISTMAS_END};
+const now=Date.parse('2026-12-10T18:00:00Z'),deal=exports.promotionDetails(book,now);
+assert.equal(deal.percent,13);assert.equal(deal.saving,150);assert.equal(deal.current.price,999);
+assert.equal(exports.promotionDetails(book,Date.parse(exports.CHRISTMAS_END)),null);
+assert.equal(exports.promotionDetails({...book,promotionCostFloor:1000},now),null);
+assert.equal(exports.promotionDetails({...book,price:1249},now),null);
+assert.equal(exports.promotionDetails({price:999},now),null);
+console.log('Ofertas: ahorro y porcentaje reales, vigencia y protección del costo verificados.');

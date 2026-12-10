@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Book } from './types';
 import { getChristmasPage } from './services/catalogRepository';
-import { applyPromotion, christmasActive } from './services/promotionPrice';
+import { applyPromotion, christmasActive, promotionDetails } from './services/promotionPrice';
 import { formatMoney } from './services/money';
 import './christmas.css';
 export function BookPrice({book,className=''}:{book:Book;className?:string}){
-  const current=applyPromotion(book);
-  return <span className={`book-price ${current.regularPrice?'has-discount':''} ${className}`}>{current.regularPrice&&<><del aria-label="Precio regular">{formatMoney(current.regularPrice)}</del><small>{Math.floor((1-current.price/current.regularPrice)*100)}% de descuento</small></>}<strong>{formatMoney(current.price)}</strong></span>;
+  const now=Date.now(),current=applyPromotion(book,now);
+  const deal=promotionDetails(book,now);
+  return <span className={`book-price ${deal?'has-discount':''} ${className}`}>{deal&&<span className="deal-label"><b>{deal.percent?`-${deal.percent}%`:'Oferta'}</b><span>Oferta navideña</span></span>}<strong>{formatMoney(current.price)}</strong>{deal&&<><span className="deal-reference">Antes: <del aria-label="Precio regular">{formatMoney(current.regularPrice!)}</del></span><small className="deal-saving">Ahorras {formatMoney(deal.saving)}</small></>}</span>;
 }
 export function ChristmasBanner(){
   const [active,setActive]=useState(christmasActive());

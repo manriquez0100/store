@@ -8,3 +8,10 @@ export function applyPromotion(book:Book, now=Date.now()):Book{
   const active=christmasActive(now)&&book.promotionId===CHRISTMAS_ID&&book.promotionExpiresAt===CHRISTMAS_END&&book.promotionRegularPrice===regular&&(!book.promotionCostFloor||p!>=book.promotionCostFloor)&&Number.isInteger(p)&&p!>0&&p!<regular&&p!%100===99;
   return {...book,price:active?p!:regular,regularPrice:active?regular:undefined};
 }
+export function promotionDetails(book:Book, now=Date.now()){
+  const current=applyPromotion(book,now);
+  if(!current.regularPrice)return null;
+  const savingCents=Math.round((current.regularPrice-current.price)*100);
+  const percent=Math.floor(savingCents/Math.round(current.regularPrice*100)*100);
+  return {current,percent,saving:savingCents/100};
+}

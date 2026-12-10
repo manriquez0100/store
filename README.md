@@ -261,3 +261,21 @@ de la sesión autenticada. Una consulta por nombre, correo, teléfono o código 
 autoriza a editar ese perfil: desde otro navegador puede personalizarse la foto
 para la descarga actual sin escribirla en Firebase. Las atribuciones de Mercado
 Pago conservan solo nombre y código, sin copiar la foto a los pedidos.
+
+## Confianza, títulos encontrados y ofertas
+
+El inicio presenta «Le quitamos lo difícil a comprar libros en línea» y explica
+los pagos en OXXO o transferencia sin capturar tarjetas en la tienda. El contador
+de títulos encontrados usa 750 más `sales_ledger_stats/all.count`, el mismo
+agregado que mantiene el registro de ventas. `GET /storefront/stats` devuelve
+únicamente `titlesFound`; no publica nombres, pedidos ni importes privados.
+El Worker comparte consultas simultáneas y conserva el resultado durante un
+minuto por instancia. El navegador también reutiliza el resultado un minuto.
+Una edición de venta no incrementa el agregado; las pruebas de Sandbox usan su
+resumen separado. Si el servicio no responde se conserva el mínimo histórico
+«750+», sin inventar ventas adicionales.
+
+Las ofertas vigentes tienen etiqueta de porcentaje, precio destacado de 32 px
+(28 px en móvil), precio anterior tachado y ahorro real calculado en centavos.
+El moño ocupa su propia fila al final de la tarjeta, después del botón, sin
+superponerse al contenido. La procedencia conserva su contorno de color.

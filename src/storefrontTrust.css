@@ -1,0 +1,22 @@
+.service-hero .shopping-confidence{display:flex;gap:14px;align-items:flex-start;max-width:930px;padding:0 0 20px;margin:0 0 20px;border-bottom:1px solid #3d703d55;color:#173c24}
+.shopping-confidence>svg{width:28px;height:30px;flex-shrink:0;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-top:3px}
+.shopping-confidence strong{font:700 clamp(18px,2.2vw,25px)/1.35 Manrope,Arial,sans-serif;letter-spacing:-.025em}
+.service-hero .shopping-confidence p{font:12px/1.8 Manrope,Arial,sans-serif;margin:8px 0 0;max-width:770px;color:inherit}
+html[data-theme=dark] .service-hero .shopping-confidence{color:#e3efb9;border-color:#b9d77e55}
+.book-card.source-frame.is-gift{box-shadow:0 5px 22px #8c2a201c}
+.store-page .book-price.has-discount{display:flex;flex-direction:column;align-items:flex-start;gap:7px;max-width:100%;white-space:normal}
+.book-price .deal-label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font:700 11px/1.4 Manrope,Arial,sans-serif;color:#a51f2e}
+.deal-label>b{padding:5px 8px;border-radius:3px;background:#b42332;color:#fff;font-size:13px;white-space:nowrap}
+.store-page .book-price.has-discount>strong{font:700 32px/1.1 Manrope,Arial,sans-serif;letter-spacing:-.04em;color:#216d39}
+.book-price .deal-reference{font:11px/1.5 Manrope,Arial,sans-serif;color:var(--muted)}
+.book-price .deal-reference del{font:inherit;color:#b42332;text-decoration-thickness:1.5px}
+.book-price .deal-saving{font:600 11px/1.5 Manrope,Arial,sans-serif;color:#216d39}
+.book-card.is-gift .book-card-info .card-price{border-block:1px solid #b4233230;padding:12px 0;margin-bottom:12px}
+.book-card.is-gift .product-add{margin-bottom:0;min-height:44px}
+.book-card.is-gift .gift-bow{position:static;align-self:flex-end;display:flex;align-items:center;justify-content:flex-end;gap:6px;width:auto;height:auto;min-height:28px;margin:10px 0 0;color:#a51f2e;font:600 9px/1.4 Manrope,Arial,sans-serif}
+.book-card.is-gift .gift-bow svg{width:30px;height:27px;flex-shrink:0;filter:none}
+.cart-line-subtotal .book-price.has-discount>strong{font-size:23px}
+html[data-theme=dark] .deal-label,html[data-theme=dark] .book-card.is-gift .gift-bow{color:#ffb6b6}
+html[data-theme=dark] .store-page .book-price.has-discount>strong,html[data-theme=dark] .book-price .deal-saving{color:#bfe99f}
+html[data-theme=dark] .book-card.is-gift .book-card-info .card-price{border-color:#ffb6b640}
+@media(max-width:600px){.service-hero .shopping-confidence{gap:10px;padding-bottom:16px;margin-bottom:18px}.shopping-confidence>svg{width:23px;height:25px}.service-hero .shopping-confidence p{font-size:11px}.store-page .book-price.has-discount>strong{font-size:28px}.book-price .deal-label{font-size:10px;gap:5px}.deal-label>b{font-size:12px;padding:4px 6px}.book-card.is-gift .gift-bow{font-size:8px;gap:4px}.book-card.is-gift .gift-bow svg{width:26px;height:24px}}
