@@ -1,14 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { Book } from './types';
 import { getChristmasPage } from './services/catalogRepository';
-import { applyPromotion, christmasActive, promotionDetails } from './services/promotionPrice';
+import { applyPromotion, christmasActive, promotionDetails, supplierOfferDetails, supplierOfferDeadline } from './services/promotionPrice';
 import { formatMoney } from './services/money';
 import './christmas.css';
+// One clock for all visible price labels. No Firestore reads for countdowns.
+let priceClock=Date.now(),priceTimer:ReturnType<typeof setInterval>|undefined;
+const priceListeners=new Set<()=>void>();
+function subscribePriceClock(listener:()=>void){
+  priceListeners.add(listener);
+  if(!priceTimer){priceClock=Date.now();priceTimer=setInterval(()=>{priceClock=Date.now();priceListeners.forEach(fn=>fn());},1000);}
+  return()=>{priceListeners.delete(listener);if(!priceListeners.size){clearInterval(priceTimer);priceTimer=undefined;}};
+}
 export function BookPrice({book,className=''}:{book:Book;className?:string}){
-  const now=Date.now(),current=applyPromotion(book,now);
-  const deal=promotionDetails(book,now);
-  return <span className={`book-price ${deal?'has-discount':''} ${className}`}>{deal&&<span className="deal-label"><b>{deal.percent?`-${deal.percent}%`:'Oferta'}</b><span>Oferta navideña</span></span>}<strong>{formatMoney(current.price)}</strong>{deal&&<><span className="deal-reference">Antes: <del aria-label="Precio regular">{formatMoney(current.regularPrice!)}</del></span><small className="deal-saving">Ahorras {formatMoney(deal.saving)}</small></>}</span>;
+  const now=useSyncExternalStore(subscribePriceClock,()=>priceClock,()=>priceClock);
+  const current=applyPromotion(book,now),deal=promotionDetails(book,now),supplier=supplierOfferDetails(book,now);
+  return <span className={`book-price ${deal?'has-discount':''} ${supplier?'has-supplier-offer':''} ${className}`}>
+    {deal&&<span className="deal-label"><b>{deal.percent?`-${deal.percent}%`:'Oferta'}</b><span>Oferta navideña</span></span>}
+    {supplier&&!deal&&<span className="supplier-discount-badge">{supplier.percent}%<small>dcto.</small></span>}
+    <strong>{formatMoney(current.price)}</strong>
+    {deal&&<><span className="deal-reference">Antes: <del aria-label="Precio regular">{formatMoney(current.regularPrice!)}</del></span><small className="deal-saving">Ahorras {formatMoney(deal.saving)}</small></>}
+    {supplier&&<><span className="supplier-reference">Precio de referencia: <del>{formatMoney(supplier.reference)}</del></span><small className="supplier-deadline" title={supplierOfferDeadline(book,now)}>{supplier.countdown}.</small></>}
+  </span>;
 }
 export function ChristmasBanner(){
   const [active,setActive]=useState(christmasActive());

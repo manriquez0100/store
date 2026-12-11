@@ -45,6 +45,7 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
   };
 
   return applyPromotion({
+    supplierListPrice:getNumber('supplierListPrice'),supplierOfferPrice:getNumber('supplierOfferPrice'),supplierOfferStartedAt:getString('supplierOfferStartedAt'),supplierOfferExpiresAt:getString('supplierOfferExpiresAt'),
     promotionCostFloor:getNumber('totalCostMXN')||(!['abebooks','tobeiradeoza'].includes(getString('source'))&&(getString('currency')||'MXN')==='MXN'&&getNumber('priceOriginalValue')?getNumber('priceOriginalValue')+getNumber('shippingCostMXN'):0),
     promotionId:getString('promotionId'),promotionPrice:getNumber('promotionPrice'),promotionRegularPrice:getNumber('promotionRegularPrice'),promotionExpiresAt:getString('promotionExpiresAt'),
     id: doc.name.split('/').at(-1) || getString('id'),

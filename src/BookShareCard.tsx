@@ -11,7 +11,9 @@ export function BookShareCard({ book }: { book: Book }) {
   useEffect(()=>{if(!prepared)return;const url=URL.createObjectURL(prepared);setDownloadUrl(url);return()=>URL.revokeObjectURL(url);},[prepared]);
   const image = useRef<{ key: string; promise: ReturnType<typeof createBookCardImage> } | null>(null);
   function getImage() {
-    const key = JSON.stringify(book);
+    // Rebuild relative countdowns each minute, and immediately at expiry.
+    const deadline=Date.parse(book.supplierOfferExpiresAt??'');
+    const key = JSON.stringify([book,Math.floor(Date.now()/60000),Date.now()<deadline]);
     if (image.current?.key !== key) {
       const promise = createBookCardImage(book);
       image.current = { key, promise };

@@ -11,3 +11,16 @@ assert.equal(exports.promotionDetails({...book,promotionCostFloor:1000},now),nul
 assert.equal(exports.promotionDetails({...book,price:1249},now),null);
 assert.equal(exports.promotionDetails({price:999},now),null);
 console.log('Ofertas: ahorro y porcentaje reales, vigencia y protección del costo verificados.');
+
+const supplier={price:699,source:'buscalibre',supplierListPrice:1000,supplierOfferPrice:699,supplierOfferStartedAt:'2026-12-10T18:00:00Z',supplierOfferExpiresAt:'2026-12-15T18:00:00Z'};
+assert.equal(exports.supplierOfferDetails(supplier,now).percent,30,'saving is after our margin, not the supplier 50%');
+assert.equal(exports.supplierOfferDetails(supplier,now).days,5);
+assert.match(exports.supplierOfferDeadline(supplier,now),/15 de diciembre de 2026/);
+for(const value of [{...supplier,supplierListPrice:0},{...supplier,source:'amazon'},{...supplier,price:799},{...supplier,supplierOfferStartedAt:'bad'}])assert.equal(exports.supplierOfferDetails(value,now),null);
+assert.equal(exports.supplierOfferDetails(supplier,Date.parse(supplier.supplierOfferExpiresAt)),null);
+assert.equal(exports.applyPromotion(supplier,Date.parse(supplier.supplierOfferExpiresAt)).price,699,'expiry removes advertising without inventing a new price');
+assert.equal(exports.promotionDetails(supplier,now),null,'supplier offers do not join Christmas');
+const both={...supplier,promotionId:exports.CHRISTMAS_ID,promotionPrice:599,promotionRegularPrice:699,promotionExpiresAt:exports.CHRISTMAS_END};
+assert.equal(exports.promotionDetails(both,now).current.price,599);
+assert.equal(exports.supplierOfferDetails(both,now).percent,40);
+console.log('BuscaLibre: actual savings after markup, no-offer suppression, fixed expiry and independent Christmas campaign.');

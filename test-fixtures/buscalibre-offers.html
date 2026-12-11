@@ -1,0 +1,14 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validación de precios BuscaLibre</title>
+<body><div id="root"></div><script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {BookPrice} from '/src/ChristmasOffers.tsx';
+import '/src/styles.css';import '/src/storefront.css';import '/src/editorial.css';import '/src/artaud.css';import '/src/story.css';import '/src/readability.css';import '/src/storefrontTrust.css';
+const now=Date.now(), base={id:'qa',title:'Un libro de ejemplo',source:'buscalibre',price:699,supplierListPrice:1000,supplierOfferPrice:699,supplierOfferStartedAt:new Date(now-1000).toISOString(),supplierOfferExpiresAt:new Date(now+5*86400000).toISOString()};
+const cases=[['Oferta verificada',base],['Sin oferta',{...base,price:1199,supplierListPrice:0}],['Vigencia terminada',{...base,supplierOfferExpiresAt:new Date(now-1).toISOString()}]];
+function App(){return React.createElement('main',{className:'store-page',style:{padding:20}},
+ React.createElement('h1',null,'Validación de precios'),
+ React.createElement('button',{onClick:()=>document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'},'Cambiar modo claro / oscuro'),
+ React.createElement('div',{className:'book-grid',style:{marginTop:24}},cases.map(([label,book])=>React.createElement('article',{className:'book-card source-frame',key:label,'data-source':'buscalibre'},React.createElement('div',{className:'book-card-info'},React.createElement('h3',null,label),React.createElement('p',null,'Ejemplo de prueba · costo y margen verificados'),React.createElement(BookPrice,{book,className:'card-price'}),React.createElement('button',{className:'product-add'},'Agregar al carrito'))))));}
+createRoot(document.getElementById('root')).render(React.createElement(App));
+</script></body></html>

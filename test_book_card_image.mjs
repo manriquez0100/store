@@ -10,6 +10,7 @@ function load(path, globals = {}, dependencies = {}) {
   return exports;
 }
 const money=load('./src/services/money.ts');
+const promotion=load('./src/services/promotionPrice.ts');
 const delivery=load('./src/services/delivery.ts');
 const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery});
 const source = load('./src/services/bookSource.ts', { URL });
@@ -19,7 +20,7 @@ const context = { font: '', measureText: text => ({ width: text.length * 6 }), f
 const document = { fonts: { ready: Promise.resolve() }, createElement() {
   canvas = { width: 0, height: 0, getContext: () => context, toBlob: callback => callback(new Blob(['test'], { type: 'image/png' })) }; return canvas;
 } };
-const { createBookCardImage, shortSummary } = load('./src/services/bookCardImage.ts', { document, Blob }, { './money':money, './paymentInstructions': payment, './bookSource': source, './ticketImage': { wrap: helpers.wrap, loadCover: async () => ({naturalWidth:600,naturalHeight:900}) } });
+const { createBookCardImage, shortSummary } = load('./src/services/bookCardImage.ts', { document, Blob }, { './promotionPrice':promotion, './money':money, './paymentInstructions': payment, './bookSource': source, './ticketImage': { wrap: helpers.wrap, loadCover: async () => ({naturalWidth:600,naturalHeight:900}) } });
 assert.equal(shortSummary('Descripción no disponible.'), '');
 assert.equal(shortSummary('  '), '');
 assert.equal(shortSummary('<p>Una novela &amp; una historia.</p>'), 'Una novela & una historia.');
@@ -37,3 +38,16 @@ assert.ok(texts.some(line => line.text === 'PRECIO ESTIMADO · MXN'));
 assert.ok(!texts.some(line => line.text === 'SOBRE ESTE LIBRO'));
 assert.ok(Math.max(...texts.map(line => line.y)) < canvas.height / 3);
 console.log('Book card PNG checks passed: cover fallback, exact price, arrival, concise optional summary and pending shipping.');
+
+texts=[];
+const now=Date.now();
+const offer={...book,source:'buscalibre',price:699,supplierListPrice:1000,supplierOfferPrice:699,supplierOfferStartedAt:new Date(now-60000).toISOString(),supplierOfferExpiresAt:new Date(now+5*86400000).toISOString()};
+await createBookCardImage(offer);
+assert.ok(texts.some(t=>t.text==='30% DE DESCUENTO'));
+assert.ok(texts.some(t=>t.text==='$1,000'));
+assert.ok(texts.some(t=>t.text==='$699'));
+assert.ok(texts.some(t=>t.text.includes('Vigente hasta')),'shared PNG includes an absolute deadline');
+texts=[];
+await createBookCardImage({...offer,supplierOfferExpiresAt:new Date(now-1).toISOString()});
+assert.ok(!texts.some(t=>/DESCUENTO|Vigente hasta|referencia/.test(t.text)));
+console.log('PNG: genuine discount, reference, final marked-up price and fixed deadline; expired offers omitted.');

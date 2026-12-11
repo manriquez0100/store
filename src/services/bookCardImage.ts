@@ -3,6 +3,7 @@ import type { Book } from '../types';
 import { estimatedArrival, WHATSAPP_NUMBER } from './paymentInstructions';
 import { loadCover, wrap } from './ticketImage';
 import { bookSource } from './bookSource';
+import { applyPromotion, supplierOfferDetails, supplierOfferDeadline, promotionDetails } from './promotionPrice';
 
 export function shortSummary(description?: string): string {
   const text = (description ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim();
@@ -15,6 +16,9 @@ export function shortSummary(description?: string): string {
 export async function createBookCardImage(book: Book): Promise<{ blob: Blob; missingCover: boolean }> {
   const cover = await loadCover(book.imageUrl, book.imageUrls);
   if (!cover) throw new Error('No pudimos cargar la portada para exportarla. Reintenta en unos segundos o prueba otra imagen del libro.');
+  const now=Date.now();
+  book=applyPromotion(book,now);
+  const supplier=supplierOfferDetails(book,now),seasonal=promotionDetails(book,now);
   const canvas = document.createElement('canvas');
   const renderer = canvas.getContext('2d');
   if (!renderer) throw new Error('Este navegador no permite generar la tarjeta.');
@@ -51,7 +55,18 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
     ? formatMoney(book.price)
     : 'Consultar precio';
   y += text(book.priceIncludesShipping === false ? 'PRECIO ESTIMADO · MXN' : 'PRECIO · MXN', y, '10px Arial', '#465b3d', 15) + 5;
+  if (seasonal || supplier) {
+    y += text(seasonal ? `OFERTA NAVIDEÑA · ${seasonal.percent}% de descuento` : `${supplier!.percent}% DE DESCUENTO`, y, 'bold 14px Arial', '#b42332', 20) + 6;
+    const reference = seasonal ? book.regularPrice! : supplier!.reference;
+    const label = seasonal ? 'Precio regular' : 'Precio de referencia';
+    y += text(label, y, '11px Arial', '#465b3d', 16) + 3;
+    const crossed=formatMoney(reference),lineY=y+8;
+    context.font='14px Arial';const lineWidth=context.measureText(crossed).width;
+    operations.push(()=>{context.fillStyle='#687061';context.fillRect(inset,lineY,lineWidth,1);});
+    y += text(crossed, y, '14px Arial', '#465b3d', 20) + 6;
+  }
   y += text(price, y, '32px Georgia', '#000000', 38) + 10;
+  if(supplier)y += text(supplierOfferDeadline(book,now), y, 'bold 11px Arial', '#b42332', 17) + 12;
   y += text(`Llegada estimada: ${estimatedArrival(book)}`, y, '12px Arial', '#465b3d', 18) + 16;
   const summary = shortSummary(book.description);
   if (summary) {

@@ -9,3 +9,18 @@ html[data-theme=dark] .store-page .book-price.has-discount{background:transparen
 .christmas-catalog:before{content:'';position:absolute;inset:0 0 auto;height:330px;z-index:-1;background:linear-gradient(90deg,#0d271be8,#0d271ba6),url('/images/christmas/christmas-lights.png') center 52%/cover;border-bottom:2px solid #d6ba74}
 .christmas-catalog>.eyebrow{color:#efd49b;letter-spacing:.12em}.christmas-catalog h1{color:#fff7e6;font-size:clamp(38px,5vw,58px);margin:18px 0}.christmas-catalog>p:not(.eyebrow){color:#f4eddb;max-width:740px}.christmas-catalog>a{color:#fff4d4}.christmas-catalog>.book-grid{margin-top:35px;padding:24px;background:var(--surface);border:1px solid var(--rule);border-radius:14px;min-height:160px;box-shadow:0 12px 30px #142f2010}.christmas-catalog>.book-grid:empty{display:none}.christmas-catalog>p[role=status],.christmas-catalog>p[role=alert]{padding:18px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);border-radius:10px;max-width:none;margin-top:35px}
 @media(max-width:600px){.christmas-banner{min-height:132px;padding:18px;background-position:center,right center}.christmas-banner strong{font-size:27px}.christmas-catalog{padding-left:14px;padding-right:14px}.christmas-catalog:before{height:360px}.christmas-catalog>.book-grid{padding:12px;gap:20px 12px}}
+
+/* Genuine supplier comparisons: their reference price, our final retail price. */
+.store-page .book-price.has-supplier-offer{position:relative;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:7px 12px;white-space:normal;max-width:100%}
+.store-page .book-price.has-supplier-offer.has-discount{flex-direction:column;align-items:flex-start}
+.supplier-discount-badge{display:inline-flex;flex-direction:column;justify-content:center;background:#bd1024;color:#fff;padding:6px 20px 6px 9px;min-width:56px;font:700 16px/1.1 Arial,sans-serif;clip-path:polygon(0 0,85% 0,100% 50%,85% 100%,0 100%)}
+.supplier-discount-badge small{font-size:11px;font-weight:400;color:inherit}
+.store-page .book-price.has-supplier-offer:not(.has-discount)>strong{color:#000;font-size:30px;line-height:1.2}
+.supplier-reference,.supplier-deadline{flex-basis:100%;font:12px/1.5 Arial,sans-serif;color:#52604e}
+.supplier-reference del{color:#667260;font-size:12px}
+.supplier-deadline{color:#a42030;font-weight:600}
+html[data-theme=dark] .supplier-reference,html[data-theme=dark] .supplier-reference del{color:#c4d3bc}
+html[data-theme=dark] .supplier-deadline{color:#ffb5bc}
+html[data-theme=dark] .store-page .book-price.has-supplier-offer{background:transparent;padding:0;width:auto}
+html[data-theme=dark] .store-page .book-price.has-supplier-offer:not(.has-discount)>strong{color:#fff}
+@media(max-width:600px){.store-page .book-price.has-supplier-offer:not(.has-discount)>strong{font-size:25px}.supplier-discount-badge{font-size:14px;min-width:46px;padding:5px 15px 5px 7px}.supplier-reference,.supplier-deadline{font-size:11px}}
