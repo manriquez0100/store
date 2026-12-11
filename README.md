@@ -279,3 +279,15 @@ Las ofertas vigentes tienen etiqueta de porcentaje, precio destacado de 32 px
 (28 px en móvil), precio anterior tachado y ahorro real calculado en centavos.
 El moño ocupa su propia fila al final de la tarjeta, después del botón, sin
 superponerse al contenido. La procedencia conserva su contorno de color.
+
+## Compartir una búsqueda del catálogo
+
+Al pulsar «Buscar en el catálogo», la URL cambia a `/?buscar=...`. Al abrirla
+desde otro navegador o recargarla, el buscador recupera el título y consulta sus
+resultados actuales en Firebase. Escribir sin enviar el formulario no cambia la
+búsqueda ni la dirección. Se conservan los acentos y caracteres especiales.
+
+«Copiar enlace de búsqueda» copia la dirección con el título aplicado; si el
+portapapeles no está disponible, muestra el enlace seleccionable. Volver desde
+una ficha o usar Atrás/Adelante recupera la consulta correspondiente. El enlace
+comparte la consulta, no una copia congelada del catálogo ni datos de clientes.
