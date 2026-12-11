@@ -2,6 +2,7 @@ import { ChristmasBanner, ChristmasOffers, BookPrice } from './ChristmasOffers';
 import { AffiliateInvitation, AffiliateProgram } from './AffiliateProgram';
 import { shouldInviteAffiliate } from './services/affiliates';
 import { bookPath, routeBookId, navigateStore, readStaticBook } from './services/bookRoutes';
+import { catalogSearchPath, normalizeCatalogQuery, readCatalogQuery } from './services/catalogSearchLink';
 import { updatePageSeo } from './services/pageSeo';
 import { WorldSearchIcon } from './WorldSearchIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +36,7 @@ const selectionSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
 
 const BOOKS_PER_PAGE = 20;
 const PAGE_BUTTONS = 10;
-const initialQuery = new URLSearchParams(location.search).get('buscar')?.slice(0, 200) || '';
+const initialQuery = readCatalogQuery(location.search);
 
 function selectedBookId() {
   return routeBookId();
@@ -219,6 +220,7 @@ function App() {
   const [categories, setCategories] = useState<string[]>([]);
   const [detailBook, setDetailBook] = useState<Book | null>(readStaticBook);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
+  const [shareFeedback, setShareFeedback] = useState<{ query: string; copied: boolean } | null>(null);
   const currentQuery=useRef(appliedQuery);currentQuery.current=appliedQuery;
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
@@ -231,7 +233,23 @@ function App() {
   }
 
   useEffect(() => {
-    const onHashChange = () => { setChristmasPage(location.pathname==='/ofertas-navidenas/'); setSelectedId(selectedBookId()); setCartOpen(location.hash === '#/carrito'); };
+    const onHashChange = () => {
+      const bookId = selectedBookId();
+      const isCart = location.hash === '#/carrito';
+      setChristmasPage(location.pathname === '/ofertas-navidenas/');
+      setSelectedId(bookId);
+      setCartOpen(isCart);
+      if (location.pathname === '/' && !bookId && !isCart) {
+        const next = readCatalogQuery(location.search);
+        if (next !== currentQuery.current) {
+          setQuery(next);
+          setAppliedQuery(next);
+          setPage(1);
+          setShareFeedback(null);
+          setWorldPrompt('');
+        }
+      }
+    };
     addEventListener('hashchange', onHashChange);
     addEventListener('popstate', onHashChange);
     return () => { removeEventListener('hashchange', onHashChange); removeEventListener('popstate', onHashChange); };
@@ -307,17 +325,40 @@ function App() {
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
   const goHome = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => { setQuery(value); };
-  const submitSearch = () => { if (selectedId || cartOpen || christmasPage) { navigateStore('/'); setSelectedId(null); setCartOpen(false); } setAppliedQuery(query.trim()); setPage(1); setRefreshing(true); setRefreshVersion(version => version + 1); scrollTo({ top: 0, behavior: 'instant' }); };
-  const backToResults = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); scrollTo({ top: 0, behavior: 'instant' }); };
+  const applyCatalogSearch = (value: string) => {
+    const next = normalizeCatalogQuery(value);
+    const path = catalogSearchPath(next);
+    if (path !== location.pathname + location.search + location.hash) navigateStore(path);
+    setQuery(next);
+    setAppliedQuery(next);
+    setPage(1);
+    setShareFeedback(null);
+  };
+  const submitSearch = () => {
+    applyCatalogSearch(query);
+    setRefreshing(true);
+    setRefreshVersion(version => version + 1);
+    scrollTo({ top: 0, behavior: 'instant' });
+  };
+  const shareSearch = async () => {
+    const value = appliedQuery;
+    setShareFeedback({ query: value, copied: false });
+    try {
+      await navigator.clipboard.writeText(new URL(catalogSearchPath(value), location.origin).href);
+      setShareFeedback({ query: value, copied: true });
+    } catch {
+      setShareFeedback({ query: value, copied: false });
+    }
+  };
+  const backToResults = () => { navigateStore(catalogSearchPath(appliedQuery)); setSelectedId(null); setCartOpen(false); scrollTo({ top: 0, behavior: 'instant' }); };
   const showHow = () => { goHome(); requestAnimationFrame(() => document.getElementById('como-funciona')?.scrollIntoView({ behavior: 'smooth' })); };
   const searching = Boolean(appliedQuery.trim());
   const pendingSearch = loading;
   function startWorldQuery(value:string){
-    setQuery(value);setAppliedQuery(value);setPage(1);
-    if(selectedId||cartOpen){navigateStore('/');setSelectedId(null);setCartOpen(false);}
+    applyCatalogSearch(value);
   }
   function openWorldSearch(){
-    if(selectedId||cartOpen){navigateStore('/');setSelectedId(null);setCartOpen(false);}
+    if(selectedId||cartOpen){navigateStore(catalogSearchPath(appliedQuery));setSelectedId(null);setCartOpen(false);}
     setWorldOpen({id:crypto.randomUUID(),query});
   }
   async function confirmWorldSearch(phone:string,consent:boolean){
@@ -388,7 +429,7 @@ function App() {
           <div className="theme-list">
             {themes.map((theme) => {
               const active = normalizedQuery === theme.search.toLocaleLowerCase('es-MX');
-              return <button className={`theme-button ${active && (theme.search || shelf === 'all') ? 'is-active' : ''}`} key={theme.search || 'all'} onClick={() => { setShelf('all'); beginSearch(theme.search); setAppliedQuery(theme.search); setPage(1); }}>{theme.label}<span>→</span></button>;
+              return <button className={`theme-button ${active && (theme.search || shelf === 'all') ? 'is-active' : ''}`} key={theme.search || 'all'} onClick={() => { setShelf('all'); applyCatalogSearch(theme.search); }}>{theme.label}<span>→</span></button>;
             })}
           </div>
         </aside>
@@ -398,10 +439,12 @@ function App() {
           <div className="catalog-meta"><span>{pendingSearch ? 'Consultando títulos…' : `${total} ${total === 1 ? 'título' : 'títulos'} disponibles · ${BOOKS_PER_PAGE} por página`}</span>{!appliedQuery && <button className="refresh-selection" onClick={() => { setSelectionVersion((version) => version + 1); setPage(1); }}>↻ Ver otra selección</button>}<span>Envíos a todo México · Pago en OXXO</span></div>
           <div className="catalog-controls">
           {searching && <OrderControls value={order} onChange={value => { setOrder(value); setPage(1); }} />}
+          {searching && <button type="button" className="refresh-selection catalog-share" onClick={() => void shareSearch()}>Copiar enlace de búsqueda</button>}
           <button className="refresh-selection" disabled={loading || refreshing} onClick={refreshCatalog}>
             {refreshing ? 'Actualizando catálogo…' : 'Actualizar catálogo'}
           </button>
           </div>
+          {searching && shareFeedback?.query === appliedQuery && <div className="search-share-feedback">{shareFeedback.copied ? <p role="status">Enlace copiado. Puedes compartirlo para abrir estos resultados.</p> : <label>Copia este enlace para compartir la búsqueda<input readOnly value={new URL(catalogSearchPath(appliedQuery), location.origin).href} onFocus={event => event.currentTarget.select()} /></label>}</div>}
           {pendingSearch && <CatalogLoading />}
           <DeepSearchPanel query={query} openRequest={worldOpen} onOpened={()=>setWorldOpen(null)} initialRequest={worldRequest} onStarted={row=>{setWorldRequest(row);startWorldQuery(row.query);}} onResults={receiveWorldResults} />
           <div id="catalog-results" className="catalog-results" role="region" aria-label="Resultados del catálogo" tabIndex={-1}>

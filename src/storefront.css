@@ -59,7 +59,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #8c9c
 .card-shipping-note{display:block;margin:-5px 0 12px;color:var(--source-ink);font-size:10px;line-height:1.5}
 
 .catalog-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px}.catalog-controls .refresh-selection{margin:0}
-.is-searching .catalog-controls .refresh-selection{display:none}.is-searching .book-card.source-frame .book-cover{height:clamp(140px,calc(100dvh - 610px),260px)}
+.is-searching .catalog-controls .refresh-selection:not(.catalog-share){display:none}.is-searching .book-card.source-frame .book-cover{height:clamp(140px,calc(100dvh - 610px),260px)}
 @media(max-width:600px){.catalog-controls{gap:8px;margin-bottom:12px}.catalog-controls .refresh-selection{font-size:9px}}
 @media(max-width:600px){.is-searching .book-card.source-frame .book-cover{height:clamp(175px,calc(100dvh - 650px),225px)}}
 

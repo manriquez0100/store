@@ -8,7 +8,7 @@
     "build": "tsc && vite build && node scripts/build-seo.mjs",
     "preview": "vite preview",
     "test:cards": "node test_card_download.mjs && node test_export_covers.mjs && node test_book_card_image.mjs && node test_ticket_image.mjs && node test_export_contrast.mjs && node test_affiliate_card.mjs && node test_affiliate_photo.mjs",
-    "test:payments": "node test_mercado_pago.mjs && node test_guest_cart.mjs && node test_delivery.mjs && node test_payment_instructions.mjs && node test_catalog_repository.mjs && node test_deep_search.mjs && node test_affiliates.mjs && node test_storefront_stats.mjs && node test_promotion_details.mjs"
+    "test:payments": "node test_mercado_pago.mjs && node test_guest_cart.mjs && node test_delivery.mjs && node test_payment_instructions.mjs && node test_catalog_repository.mjs && node test_deep_search.mjs && node test_affiliates.mjs && node test_storefront_stats.mjs && node test_promotion_details.mjs && node test_catalog_search_link.mjs"
   },
   "dependencies": {
     "@types/react": "^19.3.0",

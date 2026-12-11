@@ -1,4 +1,5 @@
 .service-hero .shopping-confidence{display:flex;gap:14px;align-items:flex-start;max-width:930px;padding:0 0 20px;margin:0 0 20px;border-bottom:1px solid #3d703d55;color:#173c24}
+.search-share-feedback{margin:12px 0;color:var(--ink);font:12px/1.6 Manrope,Arial,sans-serif}.search-share-feedback p{margin:0}.search-share-feedback label{display:grid;gap:6px}.search-share-feedback input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--rule);border-radius:5px;background:var(--surface);color:var(--ink);font:inherit}.search-share-feedback input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .shopping-confidence>svg{width:28px;height:30px;flex-shrink:0;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-top:3px}
 .shopping-confidence strong{font:700 clamp(18px,2.2vw,25px)/1.35 Manrope,Arial,sans-serif;letter-spacing:-.025em}
 .service-hero .shopping-confidence p{font:12px/1.8 Manrope,Arial,sans-serif;margin:8px 0 0;max-width:770px;color:inherit}
