@@ -24,3 +24,11 @@ const both={...supplier,promotionId:exports.CHRISTMAS_ID,promotionPrice:599,prom
 assert.equal(exports.promotionDetails(both,now).current.price,599);
 assert.equal(exports.supplierOfferDetails(both,now).percent,40);
 console.log('BuscaLibre: actual savings after markup, no-offer suppression, fixed expiry and independent Christmas campaign.');
+const timed={...supplier,retailRegularPrice:1200,retailOfferPrice:699,retailOfferStartedAt:'2026-12-10T18:00:00Z',retailOfferExpiresAt:'2026-12-17T18:00:00Z'};
+assert.equal(exports.applyPromotion(timed,now).price,699);
+assert.equal(exports.applyPromotion(timed,Date.parse(timed.retailOfferExpiresAt)).price,1200);
+assert.equal(exports.applyPromotion(exports.applyPromotion(timed,Date.parse(timed.retailOfferExpiresAt)),now).price,699);
+assert.equal(exports.supplierOfferDetails(timed,now).reference,1200);
+assert.match(exports.supplierOfferDetails(timed,now+1000).countdown,/23:59:59/);
+assert.match(exports.supplierOfferDeadline(timed,now),/17 de diciembre de 2026/);
+console.log('Vigencia: precio y contador se actualizan en el límite exacto de siete días.');

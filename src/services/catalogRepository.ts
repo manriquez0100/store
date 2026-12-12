@@ -1,4 +1,4 @@
-import { applyPromotion, CHRISTMAS_ID } from './promotionPrice';
+import { applyPromotion, retailPrice, CHRISTMAS_ID } from './promotionPrice';
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
 import { matchesBook, normalizeSearch } from './catalogSearch';
@@ -45,6 +45,7 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
   };
 
   return applyPromotion({
+    retailRegularPrice:getNumber('retailRegularPrice'),retailOfferPrice:getNumber('retailOfferPrice'),retailOfferStartedAt:getString('retailOfferStartedAt'),retailOfferExpiresAt:getString('retailOfferExpiresAt'),retailOfferDisabled:fields.retailOfferDisabled?.booleanValue,
     supplierListPrice:getNumber('supplierListPrice'),supplierOfferPrice:getNumber('supplierOfferPrice'),supplierOfferStartedAt:getString('supplierOfferStartedAt'),supplierOfferExpiresAt:getString('supplierOfferExpiresAt'),
     promotionCostFloor:getNumber('totalCostMXN')||(!['abebooks','tobeiradeoza'].includes(getString('source'))&&(getString('currency')||'MXN')==='MXN'&&getNumber('priceOriginalValue')?getNumber('priceOriginalValue')+getNumber('shippingCostMXN'):0),
     promotionId:getString('promotionId'),promotionPrice:getNumber('promotionPrice'),promotionRegularPrice:getNumber('promotionRegularPrice'),promotionExpiresAt:getString('promotionExpiresAt'),
@@ -111,7 +112,7 @@ const pageCache = new Map<string, { at: number; value: CatalogPage }>();
 const bookCache = new Map<string, { at: number; value: Book }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
-type IndexEntry = { title: string; text: string; category: string; price?: number; source?: string; firstEdition?: boolean };
+type IndexEntry = { title: string; text: string; category: string; price?: number; source?: string; firstEdition?: boolean; retailRegularPrice?:number;retailOfferPrice?:number;retailOfferStartedAt?:string;retailOfferExpiresAt?:string };
 type Directory = { at: number; revision: string; total: number; categories: string[];
   buckets: Record<string, Record<string, IndexEntry>> };
 const storageKey = `catalog-directory-v2:${projectId}:${collection}:${indexCollection}`;
@@ -177,7 +178,7 @@ async function fetchPage(page: number, query: string, selection: number, refresh
         || (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
         || Number(b.title === normalized) - Number(a.title === normalized)
         || (!liveSearch && selection ? rank(idA) - rank(idB) : 0) || idA.localeCompare(idB)
-      : comparePrices(a.price, b.price, order) || idA.localeCompare(idB));
+      : comparePrices(retailPrice(a), retailPrice(b), order) || idA.localeCompare(idB));
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
   let books: Book[] = [];

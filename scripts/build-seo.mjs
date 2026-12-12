@@ -27,7 +27,7 @@ try{
   }
   console.log(`SEO: ${manifest.buckets.length+1} compact index reads; no full book collection query.`);
 }catch(error){console.warn('SEO index unavailable; using last public snapshot:',error.message);entries=Object.fromEntries(Object.entries(snapshot).map(([id,b])=>[id,{title:b.title,price:b.price}]));}
-const books=Object.entries(entries).filter(([id])=>/^[a-zA-Z0-9_-]{1,128}$/.test(id)).map(([id,index])=>({id,...snapshot[id],title:snapshot[id]?.title||index.title,price:index.price}));
+const books=Object.entries(entries).filter(([id])=>/^[a-zA-Z0-9_-]{1,128}$/.test(id)).map(([id,index])=>({id,...snapshot[id],title:snapshot[id]?.title||index.title,price:index.price,...Object.fromEntries(['retailRegularPrice','retailOfferPrice','retailOfferStartedAt','retailOfferExpiresAt'].filter(k=>index[k]!==undefined).map(k=>[k,index[k]]))}));
 const template=await readFile('dist/index.html','utf8');
 const css=template.match(/<link[^>]*rel="stylesheet"[^>]*>/g)?.join('')||'';
 const pathFor=id=>`/libro/${encodeURIComponent(id)}/`;

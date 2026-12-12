@@ -58,7 +58,7 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   if (seasonal || supplier) {
     y += text(seasonal ? `OFERTA NAVIDEÑA · ${seasonal.percent}% de descuento` : `${supplier!.percent}% DE DESCUENTO`, y, 'bold 14px Arial', '#b42332', 20) + 6;
     const reference = seasonal ? book.regularPrice! : supplier!.reference;
-    const label = seasonal ? 'Precio regular' : 'Precio de referencia';
+    const label = seasonal || book.retailOfferExpiresAt ? 'Precio regular' : 'Precio de referencia';
     y += text(label, y, '11px Arial', '#465b3d', 16) + 3;
     const crossed=formatMoney(reference),lineY=y+8;
     context.font='14px Arial';const lineWidth=context.measureText(crossed).width;

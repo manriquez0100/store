@@ -1,4 +1,5 @@
-import { BookPrice } from './ChristmasOffers';
+import { BookPrice,usePriceClock } from './ChristmasOffers';
+import {applyPromotion} from './services/promotionPrice';
 import type { Book } from './types';
 import { TicketBookImage } from './OxxoTicket';
 import { estimatedArrival, paymentAmount, paymentTotal } from './services/paymentInstructions';
@@ -7,6 +8,8 @@ export function CartPage({ onMercadoPago, books, onRemove, onBrowse, onOpen, onC
   onMercadoPago?: () => void; books: Book[]; onRemove: (id: string) => void; onBrowse: () => void; onOpen: (id: string) => void;
   onCheckout: () => void; checking: boolean; error: string; problems: Record<string, string>; storageWarning: string;
 }) {
+  const now=usePriceClock();
+  books=books.map(book=>applyPromotion(book,now));
   const total = paymentTotal(books);
   return <section className="guest-cart" aria-labelledby="cart-title">
     <div className="cart-heading"><div><p className="eyebrow">Tu selección · Sin registro</p><h1 id="cart-title">Tu carrito de libros</h1><p>{books.length} {books.length === 1 ? 'libro seleccionado' : 'libros seleccionados'}</p></div><button className="text-button" onClick={onBrowse}>← Seguir buscando</button></div>

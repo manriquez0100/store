@@ -7,6 +7,8 @@ import type { Delivery, Purchase } from './services/mercadoPago';
 import './mercadoPago.css';
 import './affiliates.css';
 import { lookupAffiliate } from './services/affiliates';
+import {usePriceClock} from './ChristmasOffers';
+import {applyPromotion} from './services/promotionPrice';
 import type { Affiliate } from './services/affiliates';
 
 const empty:Delivery={name:'',email:'',phone:'',street:'',number:'',interior:'',neighborhood:'',city:'',state:'',postalCode:'',references:'',country:'MX',consent:false};
@@ -14,6 +16,7 @@ export function MercadoPagoCheckout({books,onClose}:{books:Book[];onClose:()=>vo
   const ref=useRef<HTMLDialogElement>(null);
   const [customer,setCustomer]=useState(empty);
   const [orderId,setOrderId]=useState(()=>books.length?'':new URLSearchParams(location.search).get('pedido')||'');
+  const now=usePriceClock();if(!orderId)books=books.map(book=>applyPromotion(book,now));
   const [order,setOrder]=useState<Purchase|null>(null);
   const [recovering,setRecovering]=useState(false);
   const [message,setMessage]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);

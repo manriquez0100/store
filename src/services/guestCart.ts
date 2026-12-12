@@ -13,6 +13,8 @@ export function cartBook(value: unknown): Book | null {
   const number = (key: string, fallback = 0) => typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.max(0, raw[key] as number) : fallback;
   return applyPromotion({
     supplierListPrice:number('supplierListPrice'),supplierOfferPrice:number('supplierOfferPrice'),supplierOfferStartedAt:text('supplierOfferStartedAt'),supplierOfferExpiresAt:text('supplierOfferExpiresAt'),
+    retailRegularPrice:number('retailRegularPrice'),retailOfferPrice:number('retailOfferPrice'),retailOfferStartedAt:text('retailOfferStartedAt'),retailOfferExpiresAt:text('retailOfferExpiresAt'),
+    retailOfferDisabled:raw.retailOfferDisabled===true,
     promotionCostFloor:typeof raw.promotionCostFloor==='number'?raw.promotionCostFloor:undefined,regularPrice:typeof raw.regularPrice==='number'?raw.regularPrice:undefined,promotionId:text('promotionId'),promotionPrice:typeof raw.promotionPrice==='number'?raw.promotionPrice:undefined,promotionRegularPrice:typeof raw.promotionRegularPrice==='number'?raw.promotionRegularPrice:undefined,promotionExpiresAt:text('promotionExpiresAt'),
     id: raw.id, title: raw.title, author: text('author', 'Autor no disponible'),
     publisher: text('publisher'), price: number('price'), description: text('description'),

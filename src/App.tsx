@@ -1,4 +1,4 @@
-import { ChristmasBanner, ChristmasOffers, BookPrice } from './ChristmasOffers';
+import { ChristmasBanner, ChristmasOffers, BookPrice,usePriceClock } from './ChristmasOffers';
 import { AffiliateInvitation, AffiliateProgram } from './AffiliateProgram';
 import { shouldInviteAffiliate } from './services/affiliates';
 import { bookPath, routeBookId, navigateStore, readStaticBook } from './services/bookRoutes';
@@ -27,6 +27,7 @@ import { CustomerStories } from './CustomerStories';
 import { ThemeToggle } from './ThemeToggle';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { SiteFooter } from './SiteFooter';
+import { trackCatalogEvent } from './services/catalogAnalytics';
 import { WorldSearchPrompt } from './WorldSearchPrompt';
 import { getStorefrontStats } from './services/storefrontStats';
 import { applyPromotion } from './services/promotionPrice';
@@ -309,6 +310,11 @@ function App() {
   }, [selectedId]);
 
   const selectedBook = books.find((book) => book.id === selectedId) ?? (detailBook?.id === selectedId ? detailBook : null);
+  const lastTrackedBook=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!selectedId){lastTrackedBook.current=null;return;}
+    if(selectedBook&&lastTrackedBook.current!==selectedId){lastTrackedBook.current=selectedId;trackCatalogEvent({kind:'view',bookId:selectedId});}
+  },[selectedId,selectedBook]);
   useEffect(() => { if (!selectedId || selectedBook) updatePageSeo(selectedBook, cartOpen); }, [selectedId, selectedBook, cartOpen, christmasPage]);
   const totalPages = Math.ceil(total / BOOKS_PER_PAGE);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
@@ -322,7 +328,7 @@ function App() {
   const normalizedQuery = appliedQuery.trim().toLocaleLowerCase('es-MX');
   const openBook = (id: string) => { navigateStore(bookPath(id)); setCartOpen(false); setSelectedId(id); scrollTo({ top: 0, behavior: 'instant' }); };
   const openCart = () => { navigateStore('/#/carrito'); setSelectedId(null); setCartOpen(true); scrollTo({ top: 0, behavior: 'instant' }); };
-  const addToCart = (book: Book) => { setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, book)); setCartProblems({}); openCart(); };
+  const addToCart = (book: Book) => { setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, applyPromotion(book))); setCartProblems({}); openCart(); };
   const removeFromCart = (id: string) => { setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
   const goHome = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('specialist'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => { setQuery(value); };
@@ -336,6 +342,8 @@ function App() {
     setShareFeedback(null);
   };
   const submitSearch = () => {
+    const searched=normalizeCatalogQuery(query);
+    if(searched)trackCatalogEvent({kind:'search',query:searched});
     applyCatalogSearch(query);
     setRefreshing(true);
     setRefreshVersion(version => version + 1);
@@ -364,7 +372,7 @@ function App() {
   }
   async function confirmWorldSearch(phone:string,consent:boolean){
     setWorldBusy(true);setWorldError('');
-    try{const row=await createDeepRequest(worldPrompt,phone,consent);startWorldQuery(row.query);setWorldRequest(row);setWorldOpen({id:crypto.randomUUID(),query:row.query});setWorldPrompt('');}
+    try{const row=await createDeepRequest(worldPrompt,phone,consent);trackCatalogEvent({kind:'search',query:row.query});startWorldQuery(row.query);setWorldRequest(row);setWorldOpen({id:crypto.randomUUID(),query:row.query});setWorldPrompt('');}
     catch(cause){setWorldError((cause as Error).message);}finally{setWorldBusy(false);}
   }
   async function receiveWorldResults(row:DeepRequest){
@@ -491,6 +499,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
   book: Book; onMercadoPago: () => void; onAdd: (book: Book) => void; onBuy: () => void; checking: boolean; checkoutError: string;
   onOpen: (id: string) => void; catalogBooks: Book[]; cart: Book[];
 }) {
+  const priceNow=usePriceClock();book=applyPromotion(book,priceNow);
   const [recommendations, setRecommendations] = useState<Book[]>([]);
   useEffect(() => {
     let cancelled = false;

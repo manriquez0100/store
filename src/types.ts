@@ -1,4 +1,5 @@
 export type Book = {
+  retailRegularPrice?:number; retailOfferPrice?:number; retailOfferStartedAt?:string; retailOfferExpiresAt?:string;retailOfferDisabled?:boolean;
   supplierListPrice?: number;
   supplierOfferPrice?: number;
   supplierOfferStartedAt?: string;
