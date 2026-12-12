@@ -1,0 +1,67 @@
+.store-page > .site-footer {
+  padding: 42px clamp(20px, 5vw, 72px) 20px;
+  border-top: 1px solid var(--rule);
+  background: var(--surface-green);
+  color: var(--ink);
+  text-align: left;
+  font: 400 13px/1.7 Manrope, Arial, sans-serif;
+}
+.footer-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, .85fr);
+  gap: 32px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.footer-content > * { min-width: 0; }
+.site-footer .footer-brand {
+  display: inline-block;
+  max-width: 280px;
+  font: 400 27px/1.15 'DM Serif Display', Georgia, serif;
+  text-decoration: none;
+}
+.footer-about p { max-width: 320px; margin: 14px 0 0; color: var(--muted); }
+.footer-about .footer-since { font-size: 11px; }
+.site-footer h2 { margin: 0 0 12px; color: var(--ink); font: 700 13px/1.6 Manrope, Arial, sans-serif; }
+.footer-contact, .footer-content nav { display: flex; flex-direction: column; align-items: flex-start; }
+.footer-contact { font-style: normal; }
+.site-footer :is(a, button) {
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-underline-offset: 4px;
+}
+.footer-contact a, .footer-content nav > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 0;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.site-footer :is(a, button):hover { text-decoration: underline; }
+.site-footer :is(a, button):focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 2px; }
+.site-footer .whatsapp-icon { color: inherit; width: 20px; height: 20px; }
+.site-footer .footer-signoff {
+  max-width: 1200px;
+  margin: 28px auto 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 11px;
+}
+html[data-theme=dark] .store-page > .site-footer { background: var(--surface-green); color: var(--ink); border-color: var(--rule); }
+@media (max-width: 850px) {
+  .footer-content { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
+  .footer-about { grid-column: 1 / -1; }
+  .footer-about p { max-width: 520px; }
+}
+@media (max-width: 540px) {
+  .footer-content { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .store-page > .site-footer { padding-top: 30px; }
+}

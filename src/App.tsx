@@ -26,6 +26,7 @@ import { OurStory } from './OurStory';
 import { CustomerStories } from './CustomerStories';
 import { ThemeToggle } from './ThemeToggle';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { SiteFooter } from './SiteFooter';
 import { WorldSearchPrompt } from './WorldSearchPrompt';
 import { getStorefrontStats } from './services/storefrontStats';
 import { applyPromotion } from './services/promotionPrice';
@@ -461,7 +462,7 @@ function App() {
     </>}
     {!searching&&!selectedId&&!cartOpen&&<section className="order-tracking-invite"><div><h2>¿Ya esperas la llegada de tu libro?</h2><p>Consulta su avance con tu nombre, título o folio. Seguimos contigo hasta que llegue a tu hogar.</p></div><button onClick={()=>setTrackingOpen(true)}>Consultar avance de mi pedido →</button></section>}
     <section className="trust-strip"><span>✦ Libros raros y descatalogados</span><span>✦ Paga en OXXO sin ingresar datos bancarios</span><span>✦ Atención por WhatsApp</span></section>
-    <footer>LBM <span>·</span> Libros que vuelven a encontrarte <span>·</span> <a href="/catalogo/">Explorar el catálogo completo</a> <span>·</span> <button type="button" onClick={()=>setAffiliateOpen(true)}>Programa de afiliados</button></footer>
+    <SiteFooter onAffiliates={() => setAffiliateOpen(true)} />
     {affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}
     {cartNotice && <div className="cart-feedback" role="status"><span aria-hidden="true">✓</span>{cartNotice}</div>}
     {mpBooks && <MercadoPagoCheckout books={mpBooks} onClose={() => { setMpBooks(null); const url = new URL(location.href); url.searchParams.delete('pedido'); history.replaceState(null, '', url.pathname + url.search + url.hash); }} />}

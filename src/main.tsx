@@ -9,6 +9,7 @@ import './artaud.css';
 import './story.css';
 import './readability.css';
 import './storefrontTrust.css';
+import './footer.css';
 
 migrateBookLink();
 createRoot(document.getElementById('root')!).render(
