@@ -156,8 +156,8 @@ assert.equal(calls.length - beforeRecommendations, 4, 'recommendations read only
 console.log('Checkout freshness, sold-out stock and four-document recommendations passed.');
 
 // Normal searches and completed deep searches share this same catalog query.
-const prioritySources=['buscalibre','amazon','mercadolibre','abebooks','gandhi','tobeiradeoza','libreroenandanzas','other'];
-ids.forEach((id,index)=>{(buckets.a2[id]??buckets.b[id]).source=prioritySources[(index*3)%prioritySources.length];});
+const prioritySources=['buscalibre','amazon','mercadolibre','abebooks','gandhi','tobeiradeoza','libreroenandanzas','valhalla','other'];
+ids.forEach((id,index)=>{(buckets.a2[id]??buckets.b[id]).source=prioritySources[(index*5)%prioritySources.length];});
 const priorityBefore=calls.length;
 const priorityPages=[];
 for(const page of [1,2,3])priorityPages.push(await repo.getCatalogPage(page,'educación mexico'));
@@ -172,6 +172,8 @@ assert.equal(pricesAfterPriority.books[0].id,ids[0],'explicit price sort overrid
 assert.equal(sourceHelpers.bookSourcePriority('https://www.buscalibre.com.mx/book'),0);
 assert.equal(sourceHelpers.bookSourcePriority('Mercado Libre'),2);
 assert.equal(sourceHelpers.bookSourcePriority('Tobeira de Oza'),5);
+assert.equal(sourceHelpers.bookSource('https://libreriavalhalla.com/product/libro/').id,'valhalla');
+assert.equal(sourceHelpers.bookSourcePriority('valhalla'),7);
 console.log('Search store priority passed: both search flows, all pages, source aliases, price overrides and no extra reads.');
 
 const varietyBefore=calls.length;

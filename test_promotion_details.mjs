@@ -32,7 +32,7 @@ assert.equal(exports.supplierOfferDetails(timed,now).reference,1200);
 assert.match(exports.supplierOfferDetails(timed,now+1000).countdown,/23:59:59/);
 assert.match(exports.supplierOfferDeadline(timed,now),/17 de diciembre de 2026/);
 console.log('Vigencia: precio y contador se actualizan en el límite exacto de siete días.');
-for(const source of ['amazon','mercadolibre']){
+for(const source of ['amazon','mercadolibre','valhalla']){
   const own={price:700,source,sourcePrice:500,retailRegularPrice:800,retailOfferPrice:700,retailOfferStartedAt:'2026-12-10T18:00:00Z',retailOfferExpiresAt:'2026-12-17T18:00:00Z'};
   assert.equal(exports.supplierOfferDetails(own,now).reference,800);
   assert.equal(exports.supplierOfferDetails(own,now).percent,12);
