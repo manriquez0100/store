@@ -18,7 +18,7 @@ export function BookPrice({book,className=''}:{book:Book;className?:string}){
   const current=applyPromotion(book,now),deal=promotionDetails(book,now),supplier=supplierOfferDetails(book,now);
   return <span className={`book-price ${deal?'has-discount':''} ${supplier?'has-supplier-offer':''} ${className}`}>
     {deal&&<span className="deal-label"><b>{deal.percent?`-${deal.percent}%`:'Oferta'}</b><span>Oferta navideña</span></span>}
-    {supplier&&!deal&&<span className="supplier-discount-badge">{supplier.percent}%<small>dcto.</small></span>}
+    {supplier&&!deal&&<span className="supplier-discount-badge">{supplier.percent||'<1'}%<small>dcto.</small></span>}
     <strong>{formatMoney(current.price)}</strong>
     {deal&&<><span className="deal-reference">Antes: <del aria-label="Precio regular">{formatMoney(current.regularPrice!)}</del></span><small className="deal-saving">Ahorras {formatMoney(deal.saving)}</small></>}
     {supplier&&<><span className="supplier-reference">{book.retailOfferExpiresAt?'Precio regular:':'Precio de referencia:'} <del>{formatMoney(supplier.reference)}</del></span><small className="supplier-deadline">{supplierOfferDeadline(book,now)}</small><small className="supplier-deadline">{supplier.countdown}.</small></>}

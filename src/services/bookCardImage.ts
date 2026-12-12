@@ -56,7 +56,7 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
     : 'Consultar precio';
   y += text(book.priceIncludesShipping === false ? 'PRECIO ESTIMADO · MXN' : 'PRECIO · MXN', y, '10px Arial', '#465b3d', 15) + 5;
   if (seasonal || supplier) {
-    y += text(seasonal ? `OFERTA NAVIDEÑA · ${seasonal.percent}% de descuento` : `${supplier!.percent}% DE DESCUENTO`, y, 'bold 14px Arial', '#b42332', 20) + 6;
+    y += text(seasonal ? `OFERTA NAVIDEÑA · ${seasonal.percent}% de descuento` : `${supplier!.percent||'<1'}% DE DESCUENTO`, y, 'bold 14px Arial', '#b42332', 20) + 6;
     const reference = seasonal ? book.regularPrice! : supplier!.reference;
     const label = seasonal || book.retailOfferExpiresAt ? 'Precio regular' : 'Precio de referencia';
     y += text(label, y, '11px Arial', '#465b3d', 16) + 3;

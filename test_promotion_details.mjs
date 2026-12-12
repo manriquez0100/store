@@ -32,3 +32,13 @@ assert.equal(exports.supplierOfferDetails(timed,now).reference,1200);
 assert.match(exports.supplierOfferDetails(timed,now+1000).countdown,/23:59:59/);
 assert.match(exports.supplierOfferDeadline(timed,now),/17 de diciembre de 2026/);
 console.log('Vigencia: precio y contador se actualizan en el límite exacto de siete días.');
+for(const source of ['amazon','mercadolibre']){
+  const own={price:700,source,sourcePrice:500,retailRegularPrice:800,retailOfferPrice:700,retailOfferStartedAt:'2026-12-10T18:00:00Z',retailOfferExpiresAt:'2026-12-17T18:00:00Z'};
+  assert.equal(exports.supplierOfferDetails(own,now).reference,800);
+  assert.equal(exports.supplierOfferDetails(own,now).percent,12);
+  assert.equal(exports.applyPromotion(own,now).price,700);
+  assert.equal(exports.supplierOfferDetails(own,Date.parse(own.retailOfferExpiresAt)),null);
+  assert.equal(exports.applyPromotion(own,Date.parse(own.retailOfferExpiresAt)).price,800);
+  assert.match(exports.supplierOfferDeadline(own,now),/17 de diciembre de 2026/);
+}
+console.log('Amazon y Mercado Libre: promoción propia sin oferta del proveedor, descuento real sobre el precio regular propio y vencimiento.');

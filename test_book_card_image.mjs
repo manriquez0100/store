@@ -51,3 +51,18 @@ texts=[];
 await createBookCardImage({...offer,supplierOfferExpiresAt:new Date(now-1).toISOString()});
 assert.ok(!texts.some(t=>/DESCUENTO|promoción finaliza|referencia/.test(t.text)));
 console.log('PNG: genuine discount, reference, final marked-up price and fixed deadline; expired offers omitted.');
+for(const source of ['amazon','mercadolibre']){
+  texts=[];
+  const own={...book,source,price:700,retailOfferPrice:700,retailRegularPrice:800,retailOfferStartedAt:new Date(now-60000).toISOString(),retailOfferExpiresAt:new Date(now+7*86400000).toISOString()};
+  await createBookCardImage(own);
+  for(const value of ['$700','$800','Precio regular','12% DE DESCUENTO'])assert.ok(texts.some(t=>t.text===value),value);
+  assert.ok(texts.some(t=>t.text.includes('promoción finaliza')));
+  texts=[];
+  await createBookCardImage({...own,retailOfferExpiresAt:new Date(now-1).toISOString()});
+  assert.ok(texts.some(t=>t.text==='$800'));
+  assert.ok(!texts.some(t=>/DESCUENTO|promoción finaliza|Precio regular/.test(t.text)));
+}
+console.log('PNG Amazon/Mercado Libre: precio regular basado en costo, venta con margen, fecha y vuelta al precio regular.');
+texts=[];
+await createBookCardImage({...book,source:'amazon',price:700,retailOfferPrice:700,retailRegularPrice:705,retailOfferStartedAt:new Date(now-60000).toISOString(),retailOfferExpiresAt:new Date(now+7*86400000).toISOString()});
+assert.ok(texts.some(t=>t.text==='<1% DE DESCUENTO'));
