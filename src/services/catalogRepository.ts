@@ -57,6 +57,7 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
     description: getString('description') || getString('descripcion') || 'Descripción no disponible.',
     category: getString('category') || 'Catálogo',
     format: getString('format') || 'No disponible',
+    condition:getString('condition')||undefined,edition:getString('edition')||undefined,
     pages: getNumber('pages') || getNumber('num_paginas'),
     isbn: getString('isbn'),
     searchTerms: fields.searchTerms?.arrayValue?.values?.map(value => value.stringValue ?? '') ?? [getString('textFromQuery')],

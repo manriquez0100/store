@@ -21,7 +21,7 @@ export function SiteFooter({ onAffiliates }: { onAffiliates: () => void }) {
       <nav aria-label="Enlaces del pie de página">
         <h2>Sigue explorando</h2>
         <a href="/catalogo/">Explorar el catálogo completo</a>
-        <button type="button" onClick={onAffiliates}>Programa de afiliados</button>
+        <button type="button" data-analytics="affiliate_open" onClick={onAffiliates}>Programa de afiliados</button>
       </nav>
     </div>
     <p className="footer-signoff">Libros que vuelven a encontrarte · Envíos a todo México</p>

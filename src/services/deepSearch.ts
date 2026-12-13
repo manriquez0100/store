@@ -95,7 +95,21 @@ export async function getDeepRequest(): Promise<DeepRequest | null> {
   return { id: session.localId, ...Object.fromEntries(Object.entries(doc.fields as Record<string, Field>).map(([key, value]) => [key, decode(value)])) } as DeepRequest;
 }
 
-export async function createDeepRequest(query: string, phone: string, consent: boolean): Promise<DeepRequest> {
+type DeepSearchNotice={query:string;outcome:'accepted'|'rejected';reason?:string};
+const requestObservers=new Set<(notice:DeepSearchNotice)=>void>();
+export function observeDeepSearchRequests(listener:(notice:DeepSearchNotice)=>void){requestObservers.add(listener);return()=>{requestObservers.delete(listener);};}
+export async function createDeepRequest(query:string,phone:string,consent:boolean):Promise<DeepRequest>{
+  const title=query.trim().replace(/\s+/g,' ');
+  const notify=(notice:DeepSearchNotice)=>{for(const listener of requestObservers)try{listener(notice);}catch{/* Tracking cannot affect the request. */}};
+  try{const row=await performCreateDeepRequest(query,phone,consent);notify({query:row.query,outcome:'accepted'});return row;}
+  catch(error){
+    const message=String((error as Error).message||'');
+    const reason=/5 búsquedas|diario|diarias|24 horas/i.test(message)?'quota':/minuto|segundos/i.test(message)?'cooldown':/curso|activa|capacidad/i.test(message)?'busy':/título|caracteres|teléfono|autoriza/i.test(message)?'validation':/fetch|network|conexión|Firebase/i.test(message)?'network':'unknown';
+    if(title.length>=3&&title.length<=200)notify({query:title,outcome:'rejected',reason});
+    throw error;
+  }
+}
+async function performCreateDeepRequest(query: string, phone: string, consent: boolean): Promise<DeepRequest> {
   query = query.trim().replace(/\s+/g, ' ');
   if (query.length < 3 || query.length > 200) throw new Error('Escribe un título de entre 3 y 200 caracteres.');
   const whatsapp = normalizeWhatsApp(phone);

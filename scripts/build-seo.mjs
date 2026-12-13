@@ -66,3 +66,7 @@ console.log(`SEO generated: ${books.length} book pages, ${catalogPages} catalog 
 
 await mkdir('dist/ofertas-navidenas',{recursive:true});
 await writeFile('dist/ofertas-navidenas/index.html',page('Ofertas navideñas | '+brand,'Libros en promoción hasta el 20 de diciembre de 2026. Consulta precios y llegada.','/ofertas-navidenas/','<h1>Ofertas navideñas</h1><p>Promoción hasta el 20 de diciembre de 2026. Consulta las ofertas vigentes y la llegada de cada libro.</p><a href="/">Volver a la librería</a>',website));
+
+// Private capability links have a static noindex page before React hydrates.
+await mkdir('dist/mi-busqueda',{recursive:true});
+await writeFile('dist/mi-busqueda/index.html',page('Seguimiento privado de búsqueda | '+brand,'Consulta el avance con tu enlace privado.','/mi-busqueda/','<h1>Seguimiento privado de tu búsqueda</h1><p>Abre tu enlace completo para consultar el avance.</p>',website).replace('content="index,follow"','content="noindex,nofollow"'));

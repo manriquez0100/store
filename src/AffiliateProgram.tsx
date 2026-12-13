@@ -135,6 +135,6 @@ export function AffiliateInvitation({ onOpen }: { onOpen: () => void }) {
     <div><p className="eyebrow">Una recomendación puede llevar muy lejos</p>
       <h2 id="affiliate-invitation-title">Comparte tu gusto por los libros.<br/><em>Gana $20 por compra terminada.</em></h2>
       <p>Afíliate, obtén tu código y compártelo con tus amigos. Recibes $20 MXN por cada pedido con tu código que se entregue al cliente y tenga su pago de Mercado Pago aprobado.</p>
-    </div><button type="button" onClick={onOpen}>¿Quieres ganar dinero recomendando libros? <span aria-hidden="true">↗</span></button>
+    </div><button type="button" data-analytics="affiliate_open" onClick={onOpen}>¿Quieres ganar dinero recomendando libros? <span aria-hidden="true">↗</span></button>
   </section>;
 }

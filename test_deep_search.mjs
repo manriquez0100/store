@@ -25,6 +25,7 @@ vm.runInNewContext(code, { exports, AbortSignal, URLSearchParams, crypto: webcry
   assert.equal(options.headers.Authorization, 'Bearer token');
   return { ok: !!row, status: row ? 200 : 404, json: async () => ({ fields: row }) };
 } });
+const notices=[];exports.observeDeepSearchRequests(notice=>notices.push(notice));
 assert.equal(exports.normalizeWhatsApp('477 123 4567'), '+524771234567');
 assert.equal(exports.normalizeWhatsApp('+34 612 345 678'), '+34612345678');
 assert.throws(() => exports.normalizeWhatsApp('123'), /10/);
@@ -32,6 +33,8 @@ await assert.rejects(exports.createDeepRequest('ab', '', false), /3/);
 await assert.rejects(exports.createDeepRequest('El principito', '4771234567', false), /Autoriza/);
 const created = await exports.createDeepRequest(' El   principito ', '4771234567', true);
 assert.equal(created.status, 'pendiente');
+assert.equal(notices.at(-1).outcome,'accepted');assert.equal(notices.at(-1).query,'El principito');assert.ok(!JSON.stringify(notices).includes('4771234567'));
+
 assert.equal(created.query, 'El principito');
 assert.equal(created.whatsappConsent, true);
 assert.equal(created.whatsapp, '+524771234567');

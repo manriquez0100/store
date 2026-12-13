@@ -77,7 +77,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
     } finally { setExporting(''); }
   }
 
-  return <dialog ref={dialog} className="oxxo-dialog" aria-labelledby="ticket-title"
+  return <dialog ref={dialog} className="oxxo-dialog" data-analytics-area="ticket" aria-labelledby="ticket-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ticket-sheet source-frame" data-source={bookSource(books.length === 1 ? books[0].source : '').id}>
@@ -106,7 +106,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
       </> : <p className="ticket-pending">Primero te confirmaremos el precio total y el envío. Así podrás hacer tu depósito con el importe correcto.</p>}
       <div className="ticket-security"><span aria-hidden="true">✓</span><p><strong>Tus datos bancarios se quedan contigo.</strong> No te pedimos tu tarjeta, NIP, CVV ni contraseñas.</p></div>
       <a className="ticket-whatsapp" href={contactLink(message)} target="_blank" rel="noreferrer">{amount ? 'Confirmar pedido / enviar comprobante' : 'Confirmar total por WhatsApp'} <span>↗</span></a>
-      <div className="ticket-image-tools"><button type="button" disabled={!!exporting} onClick={() => exportImage('copy')}>{exporting === 'copy' ? 'Copiando imagen…' : 'Copiar ticket como imagen'}</button><button type="button" disabled={!!exporting} onClick={() => exportImage('download')}>{exporting === 'download' ? 'Preparando PNG…' : 'Descargar PNG'}</button></div>
+      <div className="ticket-image-tools"><button type="button" disabled={!!exporting} data-analytics="ticket_copy" onClick={() => exportImage('copy')}>{exporting === 'copy' ? 'Copiando imagen…' : 'Copiar ticket como imagen'}</button><button type="button" disabled={!!exporting} data-analytics="ticket_download" onClick={() => exportImage('download')}>{exporting === 'download' ? 'Preparando PNG…' : 'Descargar PNG'}</button></div>
       <p className="ticket-image-status" role="status">{imageStatus}</p>
       <div className="ticket-tools"><button type="button" onClick={() => window.print()}>Guardar o imprimir ticket</button><button type="button" onClick={onClose}>Volver</button></div>
       <p className="ticket-footnote">Esta ficha contiene instrucciones de depósito. No acredita un pago ni confirma una reserva.</p>
