@@ -44,6 +44,7 @@ assert.ok(!pending.includes('4152 3143 6077 6135'), 'do not instruct a deposit w
 assert.ok(pending.includes('Confirmar total por WhatsApp'));
 const secondBook = { ...book, id: 'second-book', title: 'Al este del paraíso', price: 1390.02, stock: 1 };
 assert.equal(payment.paymentTotal([book, secondBook]), '$2,239.92');
+assert.equal(payment.paymentTotal([{...book,quantity:2}]), payment.paymentAmount({...book,price:book.price*2}));
 assert.equal(payment.paymentTotal([]), null);
 assert.equal(payment.paymentTotal([book, { ...secondBook, stock: 0 }]), null);
 const combined = renderToStaticMarkup(createElement(OxxoTicket, { books: [book, secondBook], onClose() {} }));

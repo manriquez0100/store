@@ -20,7 +20,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
   const imageTask = useRef<{ key: string; promise: Promise<TicketImage> } | null>(null);
   const [books] = useState(()=>(selectedBooks ?? (book ? [book] : [])).map(item=>withDeliveryBase(item)));
   const amount = paymentTotal(books);
-  const summary = books.map((item, index) => `${index + 1}. «${item.title}» — ${paymentAmount(item) ?? 'Total con envío por confirmar'}`).join('\n');
+  const summary = books.map((item, index) => `${index + 1}. «${item.title}» ×${item.quantity||1} — ${paymentAmount(item)?new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(item.price*(item.quantity||1)):'Total con envío por confirmar'}`).join('\n');
   const message = amount
     ? `Hola, quiero confirmar mi pedido y compartir mi comprobante de OXXO:\n${summary}\nTotal: ${amount}.`
     : `Hola, quiero confirmar disponibilidad, total con envío y llegada antes de pagar en OXXO:\n${summary}`;
@@ -83,11 +83,11 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
     <div className="ticket-sheet source-frame" data-source={bookSource(books.length === 1 ? books[0].source : '').id}>
       <button type="button" className="ticket-close" aria-label="Cerrar instrucciones de pago" onClick={onClose}>×</button>
       <header className="ticket-header"><div className="ticket-brand-line"><img className="oxxo-mark" src="/images/oxxo-original.png" alt="OXXO" width={128} height={65} /><p>Los libros de<br />la buena memoria</p></div><h2 id="ticket-title">Tu ticket de pago</h2><span className="ticket-kicker">OXXO o transferencia · MXN</span></header>
-      <p className="ticket-item-count">{books.length} {books.length === 1 ? 'libro seleccionado' : 'libros seleccionados'} · 1 ejemplar por título</p>
+      <p className="ticket-item-count">{books.reduce((n,item)=>n+(item.quantity||1),0)} ejemplares · {books.length} {books.length===1?'título':'títulos'}</p>
       <div className="ticket-items">{books.map(item => <div className="ticket-line" key={item.id}>
         <TicketBookImage book={item} />
-        <div className="ticket-line-info"><h3>{item.title}</h3><span>{item.author}</span><small>Llegada: {estimatedArrival(item)}</small></div>
-        <div className="ticket-line-price"><small>Subtotal</small><strong>{paymentAmount(item) || 'Por confirmar'}</strong></div>
+        <div className="ticket-line-info"><h3>{item.title} ×{item.quantity||1}</h3><span>{item.author}</span><small>Llegada: {estimatedArrival(item)}</small></div>
+        <div className="ticket-line-price"><small>Subtotal</small><strong>{paymentAmount(item)?new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(item.price*(item.quantity||1)):'Por confirmar'}</strong></div>
       </div>)}</div>
       <dl className="ticket-totals"><div className="ticket-total"><dt>{amount ? 'Total a depositar' : 'Total con envío'}</dt><dd>{amount || 'Por confirmar'}</dd></div></dl>
       {amount ? <>

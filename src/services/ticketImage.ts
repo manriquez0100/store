@@ -95,15 +95,15 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
   if (oxxoLogo) operations.push(() => context.drawImage(oxxoLogo, width - inset - 72, 28, 72, 72 * oxxoLogo.naturalHeight / oxxoLogo.naturalWidth));
   text('LOS LIBROS DE LA BUENA MEMORIA', inset, y, 'bold 13px Arial', '#30452a', contentWidth - 84, 18); y += 29;
   text('Tu ticket de pago', inset, y, '30px Georgia', '#263b22', contentWidth, 36); y += 42;
-  text(`OXXO o transferencia · MXN · ${books.length} ${books.length === 1 ? 'libro' : 'libros'}`, inset, y, '11px Arial', '#465b3d', contentWidth, 16); y += 28;
+  text(`OXXO o transferencia · MXN · ${books.reduce((n,book)=>n+(book.quantity||1),0)} ejemplares`, inset, y, '11px Arial', '#465b3d', contentWidth, 16); y += 28;
   divider(y); y += 16;
   books.forEach((book, index) => {
     const top = y, imageX = inset, infoX = inset + 62;
-    const titleHeight = text(book.title, infoX, top, '18px Georgia', '#263b22', 304, 23);
+    const titleHeight = text(`${book.title} ×${book.quantity||1}`, infoX, top, '18px Georgia', '#263b22', 304, 23);
     const authorHeight = text(book.author, infoX, top + titleHeight + 5, '11px Arial', '#465b3d', 304, 15);
     const deliveryHeight = text(`Llegada: ${estimatedArrival(book)}`, infoX, top + titleHeight + authorHeight + 11, '10px Arial', '#465b3d', 304, 14);
     text('Subtotal', 410, top, '10px Arial', '#465b3d', 122, 14);
-    const priceHeight = text(paymentAmount(book) || 'Por confirmar', 410, top + 20, 'bold 12px Arial', '#000000', 122, 16);
+    const priceHeight = text(paymentAmount(book)?new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(book.price*(book.quantity||1)):'Por confirmar', 410, top + 20, 'bold 12px Arial', '#000000', 122, 16);
     box(imageX, top, 48, 68, '#e8e5d8', 2);
     const image = covers[index];
     if (image) operations.push(() => {

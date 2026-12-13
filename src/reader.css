@@ -423,6 +423,10 @@ html[data-theme=dark] .search-journey .book-card-info .card-price>strong {color:
 .search-journey .cart-line .remove-book,.search-journey .book-share-card button {font:650 13px/1.4 Manrope,Arial,sans-serif;min-height:42px;border-radius:9px}
 .search-journey .cart-line .cart-image {border-radius:6px;background:var(--surface-green)}
 .search-journey .cart-line-subtotal strong {font-size:19px}
+.cart-quantity{display:inline-flex;align-items:center;gap:12px;margin:8px 0;padding:4px;border:1px solid var(--ink);border-radius:9px}
+.cart-quantity button{width:34px;height:34px;border:0;border-radius:6px;background:transparent;color:var(--ink);font-size:22px;cursor:pointer}
+.cart-quantity button:disabled{opacity:.35;cursor:default}
+.cart-quantity strong{min-width:78px;text-align:center;font-size:13px}
 .search-journey .cart-summary-total strong,.search-journey .cart-line-subtotal strong,
 .search-journey .purchase-card .price:not(.has-discount) {color:var(--ink);background:none;padding-inline:0}
 .search-journey :is(.cart-summary,.purchase-card) :is(.mp-cart,.purchase-oxxo,.detail-add,.cart-pay) {

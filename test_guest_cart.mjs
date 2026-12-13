@@ -20,6 +20,8 @@ const selection = cart.addCartBook(cart.addCartBook([], a), b);
 assert.equal(selection.length, 2);
 assert.equal(cart.addCartBook(selection, { ...a, price: 15 }).length, 2);
 assert.equal(cart.addCartBook(selection, { ...a, price: 15 })[0].price, 15);
+assert.equal(cart.addCartBook(selection, a)[0].quantity, 2);
+assert.equal(cart.parseCart(JSON.stringify([{...a,quantity:3}]))[0].quantity,3);
 assert.ok(!JSON.stringify(selection).includes('do not persist'));
 const restored = cart.parseCart(JSON.stringify(selection));
 assert.equal(restored.length, 2);

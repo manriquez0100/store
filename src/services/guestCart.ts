@@ -12,6 +12,7 @@ export function cartBook(value: unknown): Book | null {
   const text = (key: string, fallback = '') => typeof raw[key] === 'string' ? (raw[key] as string) : fallback;
   const number = (key: string, fallback = 0) => typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.max(0, raw[key] as number) : fallback;
   return applyPromotion({
+    quantity: Number.isSafeInteger(raw.quantity) ? Math.max(1, Math.min(20, raw.quantity as number)) : 1,
     supplierListPrice:number('supplierListPrice'),supplierOfferPrice:number('supplierOfferPrice'),supplierOfferStartedAt:text('supplierOfferStartedAt'),supplierOfferExpiresAt:text('supplierOfferExpiresAt'),
     retailRegularPrice:number('retailRegularPrice'),retailOfferPrice:number('retailOfferPrice'),retailOfferStartedAt:text('retailOfferStartedAt'),retailOfferExpiresAt:text('retailOfferExpiresAt'),
     retailOfferDisabled:raw.retailOfferDisabled===true,
@@ -39,6 +40,6 @@ export function addCartBook(books: Book[], book: Book): Book[] {
   const snapshot = cartBook(withDeliveryBase(book));
   if (!snapshot) return books;
   return books.some(item => item.id === book.id)
-    ? books.map(item => item.id === book.id ? snapshot : item)
+    ? books.map(item => item.id === book.id ? { ...snapshot, quantity: Math.min(20, (item.quantity || 1) + 1) } : item)
     : [...books, snapshot];
 }

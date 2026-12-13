@@ -46,5 +46,6 @@ export function readSearchAccess():SearchAccess|null{const params=new URLSearchP
 const credentials=(access:SearchAccess)=>({requestId:access.requestId,token:access.token});
 export const worldSearchStatus=(access:SearchAccess)=>post<WorldSearch>('/search/status',credentials(access));
 export const subscribeWorldSearch=(access:SearchAccess,phone:string,consent:boolean)=>post<WorldSearch>('/search/contact',{...credentials(access),phone,consent});
+export const subscribeWorldPush=(access:SearchAccess,pushToken:string)=>post<WorldSearch>('/search/push',{...credentials(access),pushToken,consent:true});
 
 export const worldSearchResults=(access:SearchAccess)=>post<{books:Book[]}>('/search/results',credentials(access));

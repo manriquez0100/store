@@ -15,7 +15,7 @@ export function paymentAmount(book: Book): string | null {
 
 export function paymentTotal(books: Book[]): string | null {
   if (!books.length || books.some(book => !paymentAmount(book) || book.stock === 0)) return null;
-  const cents = books.reduce((total, book) => total + Math.round(book.price * 100), 0);
+  const cents = books.reduce((total, book) => total + Math.round(book.price * 100) * (book.quantity || 1), 0);
   if (!Number.isSafeInteger(cents) || cents <= 0) return null;
   return formatMoney(cents / 100);
 }

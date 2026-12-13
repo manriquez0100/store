@@ -1,7 +1,7 @@
 import { identity, normalizeWhatsApp } from './deepSearch';
 import type { Book } from '../types';
 export type Delivery = { name:string; email:string; phone:string; street:string; number:string; interior:string; neighborhood:string; city:string; state:string; postalCode:string; references:string; country:string; consent:boolean };
-export type Purchase = { id:string; items:Array<{id:string;title:string;unitCents:number;delivery:string;deliveryBaseDate?:string}>; createdAt?:string; totalCents:number; paymentStatus:string; fulfillmentStatus:string; checkoutUrl?:string; expiresAt?:string; mode:string; tracking?:string; carrier?:string; affiliate?:{code:string;name:string} };
+export type Purchase = { id:string; items:Array<{id:string;title:string;unitCents:number;quantity?:number;delivery:string;deliveryBaseDate?:string}>; createdAt?:string; totalCents:number; paymentStatus:string; fulfillmentStatus:string; checkoutUrl?:string; expiresAt?:string; mode:string; tracking?:string; carrier?:string; affiliate?:{code:string;name:string} };
 const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
 export const purchaseKey=`mp-purchase:${project}`;
@@ -95,22 +95,24 @@ export async function purchaseStatus(orderId:string):Promise<{order:Purchase|nul
   return {order:order as Purchase|null,message:order?.paymentStatus==='approved'?'Pago verificado con Mercado Pago.':matching?String(request?.message||''):'',status};
 }
 export function purchaseProblems(books:Book[]):string[] {
-  if(!books.length || books.length>20)return ['Selecciona entre 1 y 20 libros distintos.'];
-  if(new Set(books.map(book=>book.id)).size!==books.length)return ['Selecciona un ejemplar de cada libro.'];
+  if(!books.length || books.reduce((n,book)=>n+(book.quantity||1),0)>20)return ['Selecciona entre 1 y 20 ejemplares.'];
+  if(new Set(books.map(book=>book.id)).size!==books.length)return ['Revisa los títulos duplicados del carrito.'];
   return books.flatMap(book=>{
     const title=book.title||'Este libro';
     if(!Number.isFinite(book.stock)||book.stock<=0)return [`${title}: este ejemplar no está disponible.`];
     if(!Number.isFinite(book.price)||book.price<=0)return [`${title}: el precio está pendiente de confirmar.`];
+    if(!Number.isSafeInteger(book.quantity||1)||(book.quantity||1)<1||(book.quantity||1)>20)return [`${title}: revisa la cantidad de ejemplares.`];
     return [];
   });
 }
 function sameBookIds(ids:unknown,books:Book[]):boolean {
-  return Array.isArray(ids)&&ids.length===books.length&&new Set(ids).size===books.length&&books.every(book=>ids.includes(book.id));
+  const selected=books.flatMap(book=>Array(book.quantity||1).fill(book.id));
+  return Array.isArray(ids)&&ids.length===selected.length&&selected.every(id=>ids.filter(value=>value===id).length===selected.filter(value=>value===id).length);
 }
 export function orderMatchesSelection(order:Purchase,books:Book[]):boolean {
-  return Array.isArray(order.items)&&sameBookIds(order.items.map(item=>item.id),books)
-    &&order.totalCents===books.reduce((n,book)=>n+Math.round(book.price*100),0)
-    &&books.every(book=>order.items.some(item=>item.id===book.id&&item.unitCents===Math.round(book.price*100)));
+  return Array.isArray(order.items)&&sameBookIds(order.items.flatMap(item=>Array(item.quantity||1).fill(item.id)),books)
+    &&order.totalCents===books.reduce((n,book)=>n+Math.round(book.price*100)*(book.quantity||1),0)
+    &&books.every(book=>order.items.some(item=>item.id===book.id&&item.unitCents===Math.round(book.price*100)&&(item.quantity||1)===(book.quantity||1)));
 }
 function sameCustomer(value:unknown,customer:Delivery):boolean {
   if(!value||typeof value!=='object')return false;
@@ -149,7 +151,7 @@ async function preparePurchase(books:Book[],customer:Delivery,affiliateCode:stri
   if(affiliateCode&&!/^[A-Z0-9]{1,5}$/.test(affiliateCode))throw new Error('El código debe tener de 1 a 5 letras mayúsculas o números.');
   const problems=purchaseProblems(books);
   if(problems.length)throw new Error(problems.join(' '));
-  const expectedCents=books.reduce((n,book)=>n+Math.round(book.price*100),0);
+  const expectedCents=books.reduce((n,book)=>n+Math.round(book.price*100)*(book.quantity||1),0);
   if(!Number.isSafeInteger(expectedCents)||expectedCents<=0||expectedCents>100000000)throw new Error('El importe de la compra no es válido. Revisa tu selección.');
   const delivery={...customer,...Object.fromEntries(Object.entries(customer).map(([key,value])=>[key,typeof value==='string'?value.trim():value])),phone:normalizeWhatsApp(customer.phone)} as Delivery;
   validateDelivery(delivery);
@@ -165,7 +167,7 @@ async function preparePurchase(books:Book[],customer:Delivery,affiliateCode:stri
   checkNewRequest(old);
   const id=crypto.randomUUID();
   const sameWindow=!!old?.quotaAt&&Date.now()-Date.parse(String(old.quotaAt))<86400000;
-  const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.map(b=>b.id),expectedCents,customer:delivery,status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
+  const fields=encode({ownerId:auth.localId,orderId:id,bookIds:books.flatMap(b=>Array(b.quantity||1).fill(b.id)),expectedCents,customer:delivery,status:'queued',requestCount:sameWindow?Number(old!.requestCount)+1:1}).mapValue!.fields;
   if(affiliateCode)fields.affiliateCode={stringValue:affiliateCode};
   if(sameWindow)fields.quotaAt={timestampValue:String(old!.quotaAt)};
   const r=await fetch(base+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.idToken},signal:AbortSignal.timeout(20000),body:JSON.stringify({writes:[{update:{name:`projects/${project}/databases/(default)/documents/${config.collection}/${auth.localId}`,fields},currentDocument:{exists:!!old},updateTransforms:['createdAt','updatedAt',...(!sameWindow?['quotaAt']:[])].map(fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'}))}]})}).catch(error=>{logPayment('firebase-commit','NETWORK_ERROR');throw error;});

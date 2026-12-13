@@ -6,6 +6,7 @@ export type Book = {
   supplierOfferStartedAt?: string;
   supplierOfferExpiresAt?: string;
   id: string;
+  quantity?: number;
   promotionCostFloor?:number; regularPrice?:number; promotionId?:string; promotionPrice?:number; promotionRegularPrice?:number; promotionExpiresAt?:string;
   title: string;
   author: string;

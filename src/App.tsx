@@ -284,12 +284,12 @@ function App() {
       const result = await refreshCheckoutBooks(selection);
       if (epoch !== checkoutEpoch.current) return;
       const fresh = new Map(result.books.map(book => [book.id, book]));
-      setCart(previous => previous.map(book => fresh.get(book.id) ?? book));
+      setCart(previous => previous.map(book => fresh.has(book.id) ? {...fresh.get(book.id)!, quantity:book.quantity || 1} : book));
       setBooks(previous => previous.map(book => fresh.get(book.id) ?? book));
       setDetailBook(previous => previous ? fresh.get(previous.id) ?? previous : previous);
       setCartProblems(result.problems);
       if (Object.keys(result.problems).length) setCheckoutError('No pudimos confirmar todos los ejemplares. Revisa los avisos o vuelve a intentarlo.');
-      else {setTicketBooks(result.books);trackStoreAction('oxxo_ticket_open',{method:'oxxo_transfer',count:result.books.length});}
+      else {setTicketBooks(result.books.map(book=>({...book,quantity:selection.find(item=>item.id===book.id)?.quantity || 1})));trackStoreAction('oxxo_ticket_open',{method:'oxxo_transfer',count:result.books.length});}
     } catch { if (epoch === checkoutEpoch.current) setCheckoutError('No se pudo confirmar el pedido. Reintenta en unos momentos.'); }
     finally { if (epoch === checkoutEpoch.current) setChecking(false); }
   }
@@ -328,7 +328,8 @@ function App() {
     navigateStore('/#/carrito');
     scrollTo({ top: 0, behavior: 'instant' });
   };
-  const addToCart = (book: Book) => { if(!cart.some(item=>item.id===book.id))trackStoreAction('cart_add',{bookId:book.id,bookTitle:book.title}); setCartNotice(cart.some(item => item.id === book.id) ? 'Este libro ya está en tu carrito.' : 'Libro agregado a tu carrito.'); setCart(previous => addCartBook(previous, applyPromotion(book))); setCartProblems({}); openCart(); };
+  const addToCart = (book: Book) => { trackStoreAction('cart_add',{bookId:book.id,bookTitle:book.title}); setCartNotice('Ejemplar agregado a tu carrito.'); setCart(previous => addCartBook(previous, applyPromotion(book))); setCartProblems({}); openCart(); };
+  const changeCartQuantity = (id:string, delta:number) => { setCart(previous=>previous.map(book=>book.id===id?{...book,quantity:Math.max(1,Math.min(20,(book.quantity||1)+delta))}:book)); setCheckoutError(''); };
   const removeFromCart = (id: string) => { trackStoreAction('cart_remove',{bookId:id,bookTitle:cart.find(book=>book.id===id)?.title}); setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
   const goHome = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('all'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => { setQuery(value); };
@@ -391,7 +392,7 @@ function App() {
   };
   const home = !privateSearch && !selectedId && !cartOpen && !christmasPage && !searching && !fullCatalog;
   const selection = useMemo(()=>homeShelves(home ? books : []),[home,books]);
-  const header=<StoreHeader home={home} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.length} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/>;
+  const header=<StoreHeader home={home} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.reduce((n,book)=>n+(book.quantity||1),0)} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/>;
   const pagination = !home && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next=>{
     trackStoreAction('pagination',{count:next}); setPage(next); scrollToCatalog();
   }}/>;
@@ -399,7 +400,7 @@ function App() {
   if(privateSearch){const access=readSearchAccess();return <main className="store-page search-journey">{header}{access?<><WorldSearchStatus access={access} onBooks={setTrackingBooks}/><div className="book-grid private-search-books">{trackingBooks.map(renderCard)}</div></>:<section className="world-status"><h1>Revisa tu enlace de seguimiento</h1><p>Abre el enlace privado completo que recibiste al registrar la búsqueda.</p></section>}<SiteFooter onAffiliates={()=>setAffiliateOpen(true)}/>{affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}</main>;}
   return <main className={`store-page search-journey ${searching?'is-searching':''}`}>
     {header}
-    {cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
+    {cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onQuantity={changeCartQuantity} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
       <section className="catalog journey-catalog" id="catalogo" aria-label="Resultados del catálogo" tabIndex={-1} aria-busy={pendingSearch}>
         <div className="catalog-top" id="catalog-results">
           {home ? <h2>Hallazgos para ti</h2> : <h1>{searching ? (activeRequest || worldBusy || worldError ? 'Tu búsqueda mundial' : 'Resultados de tu búsqueda') : 'Todo el catálogo'}</h1>}

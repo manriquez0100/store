@@ -57,3 +57,4 @@
 @media(prefers-reduced-motion:reduce){.deep-progress-fill{transition:none}.deep-search .deep-places-reel,.deep-search .deep-world-mark>span,.deep-search .deep-journey-dots i,.deep-search .deep-progress-fill::after{animation:none}}
 
 .world-phone{display:grid;gap:8px;margin:18px 0}.world-phone input{width:100%;padding:12px;border:1px solid currentColor;border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}.world-phone small{line-height:1.5}.world-search-dialog button[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:2px}
+.world-push{display:grid;gap:5px;margin:16px 0}.world-push button{justify-self:start;border:1px solid currentColor;border-radius:9px;padding:10px 16px;background:transparent;color:inherit;font:inherit;cursor:pointer}.world-push button:disabled{opacity:.7;cursor:default}.world-push small{opacity:.8}
