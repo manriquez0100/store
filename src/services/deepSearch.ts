@@ -55,10 +55,11 @@ function decode(value: Field): unknown {
   return value.stringValue ?? value.booleanValue ?? value.timestampValue ?? value.doubleValue ?? (value.integerValue !== undefined ? Number(value.integerValue) : undefined);
 }
 
+export const DEEP_SEARCH_DAILY_LIMIT=50;
 export function deepSearchQuota(previous:DeepRequest|null, clock=Date.now()) {
   const resetAt=Date.parse(previous?.quotaAt||'')+86400000;
   const sameWindow=Number.isFinite(resetAt)&&clock<resetAt;
-  const remaining=sameWindow?Math.max(0,5-Number(previous?.requestCount||0)):5;
+  const remaining=sameWindow?Math.max(0,DEEP_SEARCH_DAILY_LIMIT-Number(previous?.requestCount||0)):DEEP_SEARCH_DAILY_LIMIT;
   const cooldownSeconds=Math.max(0,Math.ceil((Date.parse(previous?.createdAt||'')+60000-clock)/1000))||0;
   return {remaining,resetAt:sameWindow?resetAt:null,cooldownSeconds};
 }
@@ -66,11 +67,11 @@ function newRequestProblem(previous:DeepRequest|null):string {
   const quota=deepSearchQuota(previous);
   if(!quota.remaining){
     const available=new Date(quota.resetAt!).toLocaleString('es-MX',{timeZone:'America/Mexico_City'});
-    return `Agotaste tus 5 búsquedas en este navegador durante 24 horas. Podrás volver a buscar a partir del ${available}, hora del centro de México.`;
+    return `Agotaste tus ${DEEP_SEARCH_DAILY_LIMIT} búsquedas en este navegador durante 24 horas. Podrás volver a buscar a partir del ${available}, hora del centro de México.`;
   }
   if(previous&&['pendiente','iniciando','en_proceso'].includes(previous.status))
     return previous.cancelRequested?'La cancelación anterior está pendiente. Espera a que termine antes de pedir otra búsqueda.':`Ya tienes una búsqueda de «${previous.query}» en curso. Espera su resultado o cancélala para buscar otro título.`;
-  if(quota.cooldownSeconds)return `Espera ${quota.cooldownSeconds} segundos antes de solicitar otra búsqueda. Te quedan ${quota.remaining} de 5 intentos.`;
+  if(quota.cooldownSeconds)return `Espera ${quota.cooldownSeconds} segundos antes de solicitar otra búsqueda. Te quedan ${quota.remaining} de ${DEEP_SEARCH_DAILY_LIMIT} intentos.`;
   return '';
 }
 function encode(value: string | number | boolean): Field {
@@ -104,7 +105,7 @@ export async function createDeepRequest(query:string,phone:string,consent:boolea
   try{const row=await performCreateDeepRequest(query,phone,consent);notify({query:row.query,outcome:'accepted'});return row;}
   catch(error){
     const message=String((error as Error).message||'');
-    const reason=/5 búsquedas|diario|diarias|24 horas/i.test(message)?'quota':/minuto|segundos/i.test(message)?'cooldown':/curso|activa|capacidad/i.test(message)?'busy':/título|caracteres|teléfono|autoriza/i.test(message)?'validation':/fetch|network|conexión|Firebase/i.test(message)?'network':'unknown';
+    const reason=/\d+ búsquedas|diario|diarias|24 horas/i.test(message)?'quota':/minuto|segundos/i.test(message)?'cooldown':/curso|activa|capacidad/i.test(message)?'busy':/título|caracteres|teléfono|autoriza/i.test(message)?'validation':/fetch|network|conexión|Firebase/i.test(message)?'network':'unknown';
     if(title.length>=3&&title.length<=200)notify({query:title,outcome:'rejected',reason});
     throw error;
   }
