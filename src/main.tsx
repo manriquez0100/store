@@ -11,6 +11,7 @@ import './story.css';
 import './readability.css';
 import './storefrontTrust.css';
 import './footer.css';
+import './reader.css';
 
 migrateBookLink();
 startStoreActivity();
