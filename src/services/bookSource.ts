@@ -11,6 +11,7 @@ export function bookSource(value?: string) {
   if (source.includes('mercadolibre')) return { id: 'mercadolibre', label: 'Mercado Libre' };
   if (source.includes('gandhi')) return { id: 'gandhi', label: 'Gandhi' };
   if (source.includes('libreroenandanzas')) return { id: 'libreroenandanzas', label: 'Librero en Andanzas' };
+  if (source.includes('patricksrarebooks')) return { id: 'patricksrarebooks', label: "Patrick’s Rare Books" };
   if (source.includes('valhalla')) return { id: 'valhalla', label: 'Librería Valhalla' };
   return { id: 'other', label: 'Otras librerías' };
 }
