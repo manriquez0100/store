@@ -17,6 +17,7 @@ import { estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstruction
 import { bookSource, bookSourcePriority } from './services/bookSource';
 import type { Book } from './types';
 import { MercadoPagoCheckout } from './MercadoPagoCheckout';
+import { Journey, Support } from './Trust';
 import { OrderTracking } from './OrderTracking';
 import { OrderControls } from './OrderControls';
 import { OurStory } from './OurStory';
@@ -401,6 +402,7 @@ function App() {
   return <main className={`store-page search-journey ${searching?'is-searching':''}`}>
     {header}
     {cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onQuantity={changeCartQuantity} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
+      {home&&<><CustomerStories/><OurStory/><Journey track={()=>setTrackingOpen(true)}/></>}
       <section className="catalog journey-catalog" id="catalogo" aria-label="Resultados del catálogo" tabIndex={-1} aria-busy={pendingSearch}>
         <div className="catalog-top" id="catalog-results">
           {home ? <h2>Hallazgos para ti</h2> : <h1>{searching ? (activeRequest || worldBusy || worldError ? 'Tu búsqueda mundial' : 'Resultados de tu búsqueda') : 'Todo el catálogo'}</h1>}
@@ -428,10 +430,10 @@ function App() {
         </>}
       </section>
       {home && <HomeOffers books={selection.offers} renderBook={renderCard}/>}
-      <OurStory/>
+
       <AffiliateInvitation onOpen={()=>setAffiliateOpen(true)}/>
       <section className="order-tracking-invite"><div><h2>¿Ya esperas la llegada de tu libro?</h2><p>Consulta su avance con tu nombre, título o folio.</p></div><button data-analytics="order_tracking_open" onClick={()=>setTrackingOpen(true)}>Consultar avance de mi pedido →</button></section>
-      <CustomerStories/>
+
     </>}
     <SiteFooter onAffiliates={()=>setAffiliateOpen(true)}/>
     {affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}
@@ -473,7 +475,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
   const whatsappMessage = encodeURIComponent(`Hola, quiero comprar “${book.title}” por ${money(book.price)}.`);
   return <>
     <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
-      <div className="detail-cover"><BookGallery book={book} large /><BookShareCard book={book} /></div>
+      <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>Ver fotografía del ejemplar ↗</a> : 'Imágenes de referencia. Puedes pedir fotos del ejemplar antes de pagar.'}</p><BookShareCard book={book} /></div>
       <article className="detail-copy">
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>
@@ -482,6 +484,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
         <p className="description">{book.description}</p>
         <dl>
           {bibliographicText(book.publisher) && <div><dt>Editorial</dt><dd>{book.publisher}</dd></div>}
+          {bibliographicText(book.year)&&<div><dt>Año</dt><dd>{book.year}</dd></div>}
           {book.pages > 0 && <div><dt>Páginas</dt><dd>{book.pages}</dd></div>}
           {bibliographicText(book.format) && <div><dt>Formato</dt><dd>{book.format}</dd></div>}
           {bibliographicText(book.edition) && <div><dt>Edición</dt><dd>{book.edition}</dd></div>}
@@ -491,6 +494,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
       </article>
       <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><BookPrice className="price" book={book}/><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <><b>OXXO</b> o transferencia <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Para depositar o transferir, usa solo la cuenta de tu ticket. Si prefieres pagar con tarjeta, completa el pago en Mercado Pago.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
     </section>
+    <div className="care-detail"><Support message={`Hola, ¿me ayudan a confirmar la edición, el estado y las fotos de «${book.title}»? ${location.origin}/libro/${book.id}/`}/></div>
     <section className="purchase-steps"><p className="eyebrow">Cómo recibir tu libro</p><div>
       <p><b>01</b> Revisa la edición, el precio y la llegada estimada.</p>
       <p><b>02</b> Paga por adelantado en OXXO, por transferencia o con Mercado Pago.</p>

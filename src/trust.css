@@ -1,0 +1,30 @@
+
+.reader-home .reader-heading h1{font-size:clamp(36px,4.35vw,68px);line-height:1.03}
+.care-journey,.care-detail {width:var(--reader-width);margin:36px auto;color:var(--ink)}
+.care-journey h2 {font:500 clamp(32px,4vw,52px)/1.08 var(--reader-font);margin:12px 0 28px}
+.care-journey ol {list-style:none;counter-reset:step;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:24px 32px;padding:0}
+.care-journey li {counter-increment:step;border-top:1px solid var(--rule);padding:18px 0 0}
+.care-journey li:before {content:counter(step,decimal-leading-zero);font:italic 22px var(--reader-font);margin-right:12px;color:var(--reader-green)}
+.care-journey li strong,.care-journey aside strong {font:600 21px var(--reader-font)}
+.care-journey aside,.care-support,.care-review {background:var(--surface-green);color:var(--ink);padding:clamp(14px,2vw,24px);border-radius:14px;margin:18px 0}
+.care-journey aside button,.care-receipt {display:inline-block;border:0;cursor:pointer;background:var(--reader-button);color:var(--reader-on-button);padding:12px 16px;border-radius:10px}
+.care-links {display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;font-size:14px}
+.care-links a,.care-policies a,.care-caption a {color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:600;padding:8px 0;overflow-wrap:anywhere}
+.care-sticky {position:sticky;top:0;z-index:3}
+.care-sticky .mp-dialog-header {position:static;padding-block:14px}
+@media(max-height:520px){.care-sticky{position:static}}
+.mp-dialog .care-sticky>.care-links {justify-content:center;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--rule);padding:5px 10px;font-size:13px}
+.care-policies {font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.care-policies details {border-top:1px solid var(--rule);padding:12px 0}
+.care-policies summary {cursor:pointer;font-weight:600}
+.site-footer .care-policies {max-width:1120px;margin:1rem auto}
+.care-journey p,.care-caption,.care-support p,.care-review p,.care-policies p {font-size:14px;line-height:1.65;margin:10px 0;color:inherit}
+.care-review .care-item {display:flex;align-items:start;gap:12px;border-bottom:1px solid var(--rule);padding:12px 0;overflow-wrap:anywhere;font-size:14px}
+.care-item img {width:46px;height:68px;object-fit:contain}
+.care-item b {margin-left:auto;white-space:nowrap}
+.care-item small,.care-edition {display:block;margin:4px 0;line-height:1.5}
+.care-check {display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.5}
+.care-check input {width:18px;height:18px;flex:none}
+.search-journey .customer-story {min-height:0}
+@media(max-width:550px){.care-item{flex-wrap:wrap}.care-item>div{flex:1;min-width:60%}.mp-dialog .care-sticky>.care-links{gap:4px 10px;font-size:12px}}
+@media print{.ticket-sheet .care-support{display:none}}

@@ -57,6 +57,8 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
     description: getString('description') || getString('descripcion') || 'Descripción no disponible.',
     category: getString('category') || 'Catálogo',
     format: getString('format') || 'No disponible',
+    year:getString('publicationYear')||getString('year')||getString('anio')||String(getNumber('publicationYear')||getNumber('year')||getNumber('anio')||''),
+    actualPhotoUrl:getString('actualPhotoUrl')||undefined,
     condition:getString('condition')||undefined,edition:getString('edition')||undefined,
     pages: getNumber('pages') || getNumber('num_paginas'),
     isbn: getString('isbn'),

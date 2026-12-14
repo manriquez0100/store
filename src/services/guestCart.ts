@@ -19,7 +19,7 @@ export function cartBook(value: unknown): Book | null {
     promotionCostFloor:typeof raw.promotionCostFloor==='number'?raw.promotionCostFloor:undefined,regularPrice:typeof raw.regularPrice==='number'?raw.regularPrice:undefined,promotionId:text('promotionId'),promotionPrice:typeof raw.promotionPrice==='number'?raw.promotionPrice:undefined,promotionRegularPrice:typeof raw.promotionRegularPrice==='number'?raw.promotionRegularPrice:undefined,promotionExpiresAt:text('promotionExpiresAt'),
     id: raw.id, title: raw.title, author: text('author', 'Autor no disponible'),
     publisher: text('publisher'), price: number('price'), description: text('description'),
-    category: text('category'), format: text('format'), pages: number('pages'), isbn: text('isbn'),
+    edition:text('edition'),year:text('year'),condition:text('condition'),category: text('category'), format: text('format'), pages: number('pages'), isbn: text('isbn'),
     stock: number('stock', 1), delivery: text('delivery'), deliveryBaseDate: /^\d{4}-\d{2}-\d{2}$/.test(text('deliveryBaseDate'))?text('deliveryBaseDate'):undefined, coverTone: text('coverTone', 'midnight'),
     imageUrls:Array.isArray(raw.imageUrls)?raw.imageUrls.filter((v):v is string=>typeof v==='string'&&/^(https?:\/\/|\/(?!\/))/i.test(v)).slice(0,20):[],
     imageUrl: /^(https?:\/\/|\/(?!\/))/i.test(text('imageUrl')) ? text('imageUrl') : '', source: text('source'),

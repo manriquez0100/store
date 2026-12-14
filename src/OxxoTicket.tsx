@@ -1,3 +1,4 @@
+import {Edition,Support} from './Trust';
 import { browserDownload } from './services/cardDownload';
 import { useEffect, useRef, useState } from 'react';
 import { withDeliveryBase } from './services/delivery';
@@ -86,13 +87,13 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
       <p className="ticket-item-count">{books.reduce((n,item)=>n+(item.quantity||1),0)} ejemplares · {books.length} {books.length===1?'título':'títulos'}</p>
       <div className="ticket-items">{books.map(item => <div className="ticket-line" key={item.id}>
         <TicketBookImage book={item} />
-        <div className="ticket-line-info"><h3>{item.title} ×{item.quantity||1}</h3><span>{item.author}</span><small>Llegada: {estimatedArrival(item)}</small></div>
+        <div className="ticket-line-info"><h3>{item.title} ×{item.quantity||1}</h3><Edition book={item}/><small>Llegada: {estimatedArrival(item)}</small></div>
         <div className="ticket-line-price"><small>Subtotal</small><strong>{paymentAmount(item)?new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(item.price*(item.quantity||1)):'Por confirmar'}</strong></div>
       </div>)}</div>
       <dl className="ticket-totals"><div className="ticket-total"><dt>{amount ? 'Total a depositar' : 'Total con envío'}</dt><dd>{amount || 'Por confirmar'}</dd></div></dl>
       {amount ? <>
-        <p className="ticket-before-pay">Antes de pagar, confirma disponibilidad y entrega con nosotros.</p>
-        <section className="deposit-card" aria-label="Datos bancarios para el depósito">
+        <p className="ticket-before-pay">Antes de depositar, revisa la edición, el estado y la cantidad. El envío está incluido. Si necesitas una edición específica, confírmala con nosotros.</p>
+        <Support/><section className="deposit-card" aria-label="Datos bancarios para el depósito">
           <div className="deposit-card-top"><strong>{OXXO_BANK}</strong><span>Depósito en efectivo</span></div>
           <span className="deposit-chip" aria-hidden="true" />
           <p>Número para depósito</p><strong className="deposit-number">{OXXO_DEPOSIT_DISPLAY}</strong>

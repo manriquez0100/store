@@ -49,7 +49,7 @@ function SearchStats() {
   }, []);
   return <div className="journey-counts" aria-live="polite">
     {!!stats?.titlesFound && <span><b>{stats.titlesFound.toLocaleString('es-MX')}+</b> títulos encontrados</span>}
-    {!!stats?.booksReviewed && <span>Más de <RollingCount value={stats.booksReviewed}/> libros revisados en nuestras búsquedas</span>}
+    {!!stats?.booksReviewed && <span>Más de <RollingCount value={stats.booksReviewed}/> libros revisados en nuestras búsquedas (estimación)</span>}
   </div>;
 }
 
@@ -104,9 +104,9 @@ export function StoreHeader({home,query,onChange,onSearch,onHome,onBack,cartCoun
         <div className="reader-layout">
           {home && <>
             <div className="reader-heading">
-              <p className="reader-imprint">Librería independiente mexicana <span>✦</span> Desde 2021</p>
-              <h1 id="reader-question">¿Qué libro llevas <em>años buscando?</em></h1>
-              <p className="reader-promise">Buscamos libros raros, primeras ediciones y títulos descatalogados en librerías de todo el mundo y los llevamos hasta tu hogar.</p>
+              <p className="reader-imprint">León, Guanajuato <span>✦</span> Desde 2021</p>
+              <h1 id="reader-question">El libro que buscas <em>puede estar más cerca de lo que imaginas.</em></h1>
+              <p className="reader-promise">Somos especialistas en localizar libros difíciles de conseguir. Buscamos en todo el mundo y entregamos en tu domicilio.</p>
             </div>
             <img className="reader-atlas" src="/images/atlas-de-libros.webp" alt="" width="1536" height="1024" fetchPriority="high"/>
           </>}

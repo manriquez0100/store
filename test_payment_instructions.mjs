@@ -20,7 +20,9 @@ const delivery=load('./src/services/delivery.ts');
 const payment = load('./src/services/paymentInstructions.ts', { './money': money, './delivery':delivery });
 const source = load('./src/services/bookSource.ts');
 const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
-const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage, './services/delivery':delivery, './services/cardDownload':{browserDownload(){}} });
+const shelf=load('./src/services/readingShelf.ts',{'./promotionPrice':{}});
+const trust=load('./src/Trust.tsx',{'./trust.css':{},'./services/readingShelf':shelf,'./services/paymentInstructions':payment,'./services/money':money});
+const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './Trust':trust, './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage, './services/delivery':delivery, './services/cardDownload':{browserDownload(){}} });
 const book = { id: 'test-book', title: 'El pájaro espino', author: 'Colleen McCullough', price: 849.9,
   delivery: '10 a 14 días hábiles', imageUrl: 'https://example.test/book.jpg' };
 assert.equal(payment.OXXO_DEPOSIT_NUMBER, '4152314360776135');
@@ -33,6 +35,10 @@ assert.equal(payment.estimatedArrival({ ...book, delivery: 'No disponible' }), '
 assert.equal(payment.estimatedArrival({...book,deliveryBaseDate:'2026-12-10'}), 'Del 24 de diciembre de 2026 al 30 de diciembre de 2026');
 const ticket = renderToStaticMarkup(createElement(OxxoTicket, { book, onClose() {} }));
 assert.ok(ticket.includes('El pájaro espino'));
+assert.match(ticket,/15 días naturales/);
+const review=renderToStaticMarkup(createElement(trust.Review,{books:[{...book,quantity:2,edition:'2ª edición',year:'1998'}]}));
+assert.match(review,/2ª edición · 1998/);
+assert.ok(review.includes('$1,699.80')&&review.includes('required')&&review.includes('incluido'));
 assert.ok(ticket.includes('$849.90'));
 assert.ok(ticket.includes('4152 3143 6077 6135'));
 assert.ok(ticket.includes('No te pedimos tu tarjeta, NIP, CVV ni contraseñas'));

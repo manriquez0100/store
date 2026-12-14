@@ -29,7 +29,7 @@ export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;
   return <section className="world-status" aria-label="Seguimiento privado de búsqueda" data-analytics-area="deep_search">
     <p className="eyebrow">Buscamos más allá del catálogo</p><h2>{row?labels[row.status]:'Consultando tu solicitud…'}</h2>{row&&<>
       <strong className="world-status-title">{row.query}</strong>
-      {['pendiente','iniciando','en_proceso'].includes(row.status)?<p>Hemos comenzado a buscar tu libro en todo el mundo. Esta operación puede tardar algunas horas. Puedes volver en cualquier momento y consultar tu avance. También puedes guardar el enlace de tu búsqueda.</p>:<p role="status">{row.status==='revision'?'Por ahora no encontramos libros con precio y envío confirmados. Guarda tu enlace para consultar si aparece una opción.':row.message||labels[row.status]}</p>}
+      {['pendiente','iniciando','en_proceso'].includes(row.status)?<p>{row.status==='pendiente'?'Recibimos tu solicitud. Tu búsqueda está en cola.':'Hemos comenzado a buscar tu libro en todo el mundo.'} Esta operación puede tardar algunas horas. Puedes volver en cualquier momento y consultar tu avance. También puedes guardar el enlace de tu búsqueda.</p>:<p role="status">{row.status==='revision'?'Por ahora no encontramos libros con precio y envío confirmados. Guarda tu enlace para consultar si aparece una opción.':row.message||labels[row.status]}</p>}
       <progress max={100} value={row.progress||0} aria-label="Fuentes consultadas"/><small>{row.progress||0}% de fuentes consultadas</small>
       {row.status==='terminado'&&row.outcome==='not_found'&&<p>Concluimos la consulta sin coincidencias. Puedes preguntarnos por otra edición o idioma.</p>}
     </>}

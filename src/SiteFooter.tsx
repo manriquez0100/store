@@ -1,3 +1,4 @@
+import { Policies } from './Trust';
 import { contactLink, WHATSAPP_NUMBER } from './services/paymentInstructions';
 import { WhatsAppIcon } from './WhatsAppIcon';
 
@@ -7,7 +8,7 @@ export function SiteFooter({ onAffiliates }: { onAffiliates: () => void }) {
       <div className="footer-about">
         <a className="footer-brand" href="/">Los libros de la buena memoria</a>
         <p>Buscamos el libro que no has encontrado y lo llevamos hasta tu hogar.</p>
-        <p className="footer-since">Librería independiente mexicana · Desde 2021</p>
+        <p className="footer-since">León, Guanajuato · Desde 2021</p>
       </div>
       <section aria-labelledby="footer-contact-title">
         <h2 id="footer-contact-title">Hablemos de tu próximo libro</h2>
@@ -24,6 +25,6 @@ export function SiteFooter({ onAffiliates }: { onAffiliates: () => void }) {
         <button type="button" data-analytics="affiliate_open" onClick={onAffiliates}>Programa de afiliados</button>
       </nav>
     </div>
-    <p className="footer-signoff">Libros que vuelven a encontrarte · Envíos a todo México</p>
+    <Policies/><p className="footer-signoff">Libros que vuelven a encontrarte · Envíos a todo México</p>
   </footer>;
 }
