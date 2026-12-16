@@ -52,11 +52,11 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
     id: doc.name.split('/').at(-1) || getString('id'),
     title: getString('title') || getString('titulo'),
     author: getString('author') || getString('autor') || 'Autor no disponible',
-    publisher: getString('editorial') || getString('publisher') || 'No disponible',
+    publisher: getString('editorial') || getString('publisher') || 'Por confirmar',
     price: getNumber('price') || getNumber('precio'),
     description: getString('description') || getString('descripcion') || 'Descripción no disponible.',
     category: getString('category') || 'Catálogo',
-    format: getString('format') || 'No disponible',
+    format: getString('format') || 'Por confirmar',
     year:getString('publicationYear')||getString('year')||getString('anio')||String(getNumber('publicationYear')||getNumber('year')||getNumber('anio')||''),
     actualPhotoUrl:getString('actualPhotoUrl')||undefined,
     condition:getString('condition')||undefined,edition:getString('edition')||undefined,
@@ -90,9 +90,10 @@ export type CatalogPage = {
 };
 
 export type CatalogOrder = 'relevance' | 'price-asc' | 'price-desc';
-export type CatalogShelf = 'all' | 'specialist' | 'first-editions';
+export type CatalogShelf = 'all' | 'specialist' | 'first-editions' | 'rare';
 
 function matchesShelf(entry: IndexEntry, shelf: CatalogShelf) {
+  if(shelf==='rare')return ['abebooks','tobeiradeoza','patricksrarebooks'].includes(bookSource(entry.source).id);
   if (shelf === 'first-editions') return entry.firstEdition === true;
   if (shelf === 'specialist') return ['abebooks', 'tobeiradeoza'].includes(entry.source ?? '') || entry.firstEdition === true;
   return true;
@@ -178,10 +179,20 @@ async function fetchPage(page: number, query: string, selection: number, refresh
     .filter(([, entry]) => matchesShelf(entry, shelf) && terms.every(term => entry.text.includes(term)))
     .sort(([idA, a], [idB, b]) => order === 'relevance'
       ? (liveSearch && shelf === 'all' ? bookSourcePriority(a.source) - bookSourcePriority(b.source) : 0)
+        || (shelf === 'rare' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) || a.title.localeCompare(b.title, 'es') : 0)
         || (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
         || Number(b.title === normalized) - Number(a.title === normalized)
         || (!liveSearch && selection ? rank(idA) - rank(idB) : 0) || idA.localeCompare(idB)
       : comparePrices(retailPrice(a), retailPrice(b), order) || idA.localeCompare(idB));
+  if (shelf === 'rare' && order === 'relevance') {
+    const sources = ['abebooks', 'tobeiradeoza', 'patricksrarebooks'].map(id =>
+      matches.filter(([, entry]) => bookSource(entry.source).id === id));
+    const interleaved: typeof matches = [];
+    for (let offset = 0; interleaved.length < matches.length; offset++) {
+      for (const sourceBooks of sources) if (offset < sourceBooks.length) interleaved.push(sourceBooks[offset]);
+    }
+    matches.splice(0, matches.length, ...interleaved);
+  }
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
   let books: Book[] = [];

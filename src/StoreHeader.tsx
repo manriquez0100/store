@@ -90,7 +90,7 @@ export function StoreHeader({home,query,onChange,onSearch,onHome,onBack,cartCoun
           <BookMark/><span>Los libros de<br/>la buena memoria</span>
         </button>
         <nav className="reader-links" aria-label="Explorar la librería">
-          <a href="/#catalogo">Catálogo</a><a href="/#ofertas">Ofertas</a><a href="/#nuestra-historia">Nuestra historia</a>
+          <a href="/#catalogo">Catálogo</a><a href="/libros-raros/">Libros con historia</a><a href="/#ofertas">Ofertas</a><a href="/#nuestra-historia">Nuestra historia</a>
         </nav>
         <nav className="reader-actions" aria-label="Atención y compras">
           <a href={helpLink} target="_blank" rel="noreferrer" aria-label="Hablemos por WhatsApp"><WhatsAppIcon/><span>WhatsApp</span></a>

@@ -139,6 +139,15 @@ const missingEdition = await repo.getCatalogPage(1, 'libro 44', 0, false, 'relev
 assert.equal(missingEdition.total, 0);
 assert.equal(missingEdition.books.length, 0);
 console.log('Specialist shelves passed: source filtering, explicit edition evidence, pagination and empty states.');
+buckets.b[ids[26]].source = 'patricksrarebooks';
+const rareFirst = await repo.getCatalogPage(1, 'libro', 0, false, 'relevance', 'rare');
+const rareSecond = await repo.getCatalogPage(2, 'libro', 0, false, 'relevance', 'rare');
+const rareIds = [...rareFirst.books, ...rareSecond.books].map(book => book.id);
+assert.equal(rareFirst.total, 25);
+assert.deepEqual(rareIds.slice(0, 3), [ids[2], ids[24], ids[26]], 'the first page represents all three specialist sources');
+assert.equal(new Set(rareIds).size, 25);
+assert.ok(rareIds.every(id => ['abebooks', 'tobeiradeoza', 'patricksrarebooks'].includes((buckets.a2[id] ?? buckets.b[id]).source)));
+console.log('Rare books shelf passed: only three sources, mixed first page and stable pagination.');
 const oldDetail = await repo.getCatalogBook('checkout-test');
 assert.equal(oldDetail.price, 200);
 detailData = { title: 'Detalle', price: 450.25, stock: 0 };

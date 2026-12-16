@@ -12,8 +12,8 @@ function load(path, globals = {}, dependencies = {}) {
 const money=load('./src/services/money.ts');
 const promotion=load('./src/services/promotionPrice.ts');
 const delivery=load('./src/services/delivery.ts');
-const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery});
 const source = load('./src/services/bookSource.ts', { URL });
+const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery,'./bookSource':source});
 const helpers = load('./src/services/ticketImage.ts', {}, { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
 let texts = [], canvas;
 const context = { font: '', measureText: text => ({ width: text.length * 6 }), fillText(text, x, y) { texts.push({ text, x, y }); }, fillRect() {}, drawImage() {}, scale() {} };
@@ -34,7 +34,7 @@ for (const text of ['Calígula', 'Maria Grazia Siliato', '$849.90', 'Una novela 
 assert.ok(!texts.some(line => line.text.includes('4152') || line.text === 'AbeBooks'), 'book cards omit deposit details and provider labels');
 texts = [];
 await createBookCardImage({ ...book, priceIncludesShipping: false, description: 'Descripción no disponible.' });
-assert.ok(texts.some(line => line.text === 'PRECIO ESTIMADO · MXN'));
+assert.ok(texts.some(line => line.text === 'REFERENCIA ESTIMADA · MXN'));
 assert.ok(!texts.some(line => line.text === 'SOBRE ESTE LIBRO'));
 assert.ok(Math.max(...texts.map(line => line.y)) < canvas.height / 3);
 console.log('Book card PNG checks passed: cover fallback, exact price, arrival, concise optional summary and pending shipping.');

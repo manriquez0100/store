@@ -13,8 +13,8 @@ import { CartPage } from './CartPage';
 import { useGuestCart } from './useGuestCart';
 import { addCartBook } from './services/guestCart';
 import { refreshCheckoutBooks } from './services/checkout';
-import { estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
-import { bookSource, bookSourcePriority } from './services/bookSource';
+import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
+import { bookSource, bookSourcePriority, requiresManualQuote } from './services/bookSource';
 import type { Book } from './types';
 import { MercadoPagoCheckout } from './MercadoPagoCheckout';
 import { Journey, Support } from './Trust';
@@ -30,6 +30,7 @@ import {WorldSearchStatus} from './WorldSearchStatus';
 import {queueWorldSearch,readSearchAccess,readSavedWorldSearch} from './services/worldSearch';
 import type {QueuedSearch} from './services/worldSearch';
 import {HomeOffers} from './HomeOffers';
+import {RareBooks,RareBooksInvitation} from './RareBooks';
 import './searchJourney.css';
 import { applyPromotion } from './services/promotionPrice';
 import { formatMoney } from './services/money';
@@ -126,12 +127,12 @@ function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: st
         </svg>
         {estimatedArrival(book)}
       </small>
-      {book.priceIncludesShipping === false && <small className="card-shipping-note">Precio estimado · envío por confirmar</small>}
+      {(book.priceIncludesShipping === false || requiresManualQuote(book.source)) && <small className="card-shipping-note">Título localizado · precio final y envío por confirmar</small>}
       <BookPrice className="card-price" book={book}/>
-      <button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)}
+      {requiresManualQuote(book.source) ? <a className="product-add manual-quote-button" href={contactLink(`Hola, encontré «${book.title}» en la librería. ¿Pueden confirmar disponibilidad y precio total con envío a México? ${location.origin}${bookPath(book.id)}`)} target="_blank" rel="noreferrer">Consultar disponibilidad y envío ↗</a> : <button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)}
         aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>
-        {book.stock <= 0 ? 'No disponible' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}
-      </button>
+        {book.stock <= 0 ? 'Consultar existencias' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}
+      </button>}
       {book.regularPrice&&<span className="gift-bow" role="img" aria-label="Oferta navideña"><svg viewBox="0 0 40 36" fill="currentColor"><path d="M20 15C-3 17 0-8 16 5l4 8 4-8C40-8 43 17 20 15ZM17 18 8 34l-2-8-6 1 13-13Zm6 0 9 16 2-8 6 1-13-13Z"/></svg><span>Un libro para regalar</span></span>}
     </div>
   </article>;
@@ -169,6 +170,8 @@ function App() {
   const searchIntent=useRef<{query:string;handled:boolean}|null>(null);
   const [mpBooks, setMpBooks] = useState<Book[] | null>(() => new URLSearchParams(location.search).has('pedido') ? [] : null);
   const [christmasPage,setChristmasPage]=useState(location.pathname==='/ofertas-navidenas/');
+  const [rarePage,setRarePage]=useState(location.pathname==='/libros-raros/');
+  const returnToRare=useRef(false);
   const [cartOpen, setCartOpen] = useState(location.hash === '#/carrito');
   const [ticketBooks, setTicketBooks] = useState<Book[] | null>(null);
   const [checking, setChecking] = useState(false);
@@ -206,6 +209,7 @@ function App() {
       const bookId = selectedBookId();
       const isCart = location.hash === '#/carrito';
       setChristmasPage(location.pathname === '/ofertas-navidenas/');
+      setRarePage(location.pathname === '/libros-raros/');
       setPrivateSearch(location.pathname === '/mi-busqueda/');
       setFullCatalog(location.hash === '#catalogo');
       if (['#ofertas','#nuestra-historia'].includes(location.hash)) {
@@ -241,7 +245,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (selectedId || cartOpen || christmasPage || privateSearch) return;
+    if (selectedId || cartOpen || christmasPage || rarePage || privateSearch) return;
     if (activeRequest) {
       setLoading(false);
       setError('');
@@ -269,7 +273,7 @@ function App() {
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, catalogOrder, shelf, cartOpen, christmasPage, privateSearch, activeRequest]);
+  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, catalogOrder, shelf, cartOpen, christmasPage, rarePage, privateSearch, activeRequest]);
 
   useEffect(() => {
     checkoutEpoch.current++;
@@ -320,11 +324,13 @@ function App() {
         order==='price-asc' ? a.price-b.price : order==='price-desc' ? b.price-a.price : bookSourcePriority(a.source)-bookSourcePriority(b.source))
     : books;
   const openBook = (id: string) => {
+    if(rarePage)returnToRare.current=true;
     if (fullCatalog) returnToCatalog.current = true;
     navigateStore(bookPath(id));
     scrollTo({ top: 0, behavior: 'instant' });
   };
   const openCart = () => {
+    if (rarePage) returnToRare.current = true;
     if (fullCatalog) returnToCatalog.current = true;
     navigateStore('/#/carrito');
     scrollTo({ top: 0, behavior: 'instant' });
@@ -332,7 +338,7 @@ function App() {
   const addToCart = (book: Book) => { trackStoreAction('cart_add',{bookId:book.id,bookTitle:book.title}); setCartNotice('Ejemplar agregado a tu carrito.'); setCart(previous => addCartBook(previous, applyPromotion(book))); setCartProblems({}); openCart(); };
   const changeCartQuantity = (id:string, delta:number) => { setCart(previous=>previous.map(book=>book.id===id?{...book,quantity:Math.max(1,Math.min(20,(book.quantity||1)+delta))}:book)); setCheckoutError(''); };
   const removeFromCart = (id: string) => { trackStoreAction('cart_remove',{bookId:id,bookTitle:cart.find(book=>book.id===id)?.title}); setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
-  const goHome = () => { navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('all'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const goHome = () => { returnToRare.current = false; navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('all'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
   const beginSearch = (value: string) => { setQuery(value); };
   const applyCatalogSearch = (value: string) => {
     const next = normalizeCatalogQuery(value);
@@ -344,6 +350,7 @@ function App() {
     setShareFeedback(null);
   };
   const submitSearch = () => {
+    returnToRare.current = false;
     const searched=normalizeCatalogQuery(query);
     if(searched){trackCatalogEvent({kind:'search',query:searched,origin:'catalog'});trackStoreAction('catalog_search',{query:searched});}
     searchIntent.current={query:searched,handled:false};setWorldError('');
@@ -364,7 +371,8 @@ function App() {
     }
   };
   const backToResults = () => {
-    navigateStore(returnToCatalog.current ? '/#catalogo' : catalogSearchPath(appliedQuery));
+    navigateStore(returnToRare.current ? '/libros-raros/' : returnToCatalog.current ? '/#catalogo' : catalogSearchPath(appliedQuery));
+    returnToRare.current=false;
     scrollTo({ top: 0, behavior: 'instant' });
   };
   const pendingSearch = loading;
@@ -391,7 +399,7 @@ function App() {
   const selectShelf = (next: CatalogShelf) => {
     trackStoreAction('shelf_change');setShelf(next); setPage(1);
   };
-  const home = !privateSearch && !selectedId && !cartOpen && !christmasPage && !searching && !fullCatalog;
+  const home = !privateSearch && !selectedId && !cartOpen && !christmasPage && !rarePage && !searching && !fullCatalog;
   const selection = useMemo(()=>homeShelves(home ? books : []),[home,books]);
   const header=<StoreHeader home={home} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.reduce((n,book)=>n+(book.quantity||1),0)} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/>;
   const pagination = !home && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next=>{
@@ -401,8 +409,8 @@ function App() {
   if(privateSearch){const access=readSearchAccess();return <main className="store-page search-journey">{header}{access?<><WorldSearchStatus access={access} onBooks={setTrackingBooks}/><div className="book-grid private-search-books">{trackingBooks.map(renderCard)}</div></>:<section className="world-status"><h1>Revisa tu enlace de seguimiento</h1><p>Abre el enlace privado completo que recibiste al registrar la búsqueda.</p></section>}<SiteFooter onAffiliates={()=>setAffiliateOpen(true)}/>{affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}</main>;}
   return <main className={`store-page search-journey ${searching?'is-searching':''}`}>
     {header}
-    {cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onQuantity={changeCartQuantity} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
-      {home&&<><CustomerStories/><OurStory/><Journey track={()=>setTrackingOpen(true)}/></>}
+    {cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onQuantity={changeCartQuantity} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:rarePage?<RareBooks renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
+      {home&&<><CustomerStories/><OurStory/><RareBooksInvitation/><Journey track={()=>setTrackingOpen(true)}/></>}
       <section className="catalog journey-catalog" id="catalogo" aria-label="Resultados del catálogo" tabIndex={-1} aria-busy={pendingSearch}>
         <div className="catalog-top" id="catalog-results">
           {home ? <h2>Hallazgos para ti</h2> : <h1>{searching ? (activeRequest || worldBusy || worldError ? 'Tu búsqueda mundial' : 'Resultados de tu búsqueda') : 'Todo el catálogo'}</h1>}
@@ -448,7 +456,7 @@ function SellerReputation({ book }: { book: Book }) {
   const legacy = book.sellerReputation?.match(/([0-5](?:[.,]\d+)?)\s*(?:-star|stars?|estrellas?)/i);
   const rating = book.sellerRating ?? (legacy ? Number(legacy[1].replace(',', '.')) : undefined);
   if (rating === undefined || !Number.isFinite(rating) || rating < 0 || rating > 5) {
-    return <span>{book.sellerReputation || 'No disponible'}</span>;
+    return <span>{book.sellerReputation && book.sellerReputation.toLowerCase()!=='no disponible' ? book.sellerReputation : 'Sin valoración registrada'}</span>;
   }
   return <span className="seller-reputation" aria-label={`Reputación del vendedor: ${rating} de 5 estrellas`}>
     <span className="seller-stars" aria-hidden="true">
@@ -473,6 +481,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
     return () => { cancelled = true; };
   }, [book.id]);
   const whatsappMessage = encodeURIComponent(`Hola, quiero comprar “${book.title}” por ${money(book.price)}.`);
+  const manualQuote=requiresManualQuote(book.source);
   return <>
     <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
       <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>Ver fotografía del ejemplar ↗</a> : 'Imágenes de referencia. Puedes pedir fotos del ejemplar antes de pagar.'}</p><BookShareCard book={book} /></div>
@@ -492,12 +501,12 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
           {bibliographicText(book.isbn) && <div><dt>ISBN</dt><dd>{book.isbn}</dd></div>}
         </dl>
       </article>
-      <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><BookPrice className="price" book={book}/><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <><b>OXXO</b> o transferencia <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Para depositar o transferir, usa solo la cuenta de tu ticket. Si prefieres pagar con tarjeta, completa el pago en Mercado Pago.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>
+      {manualQuote ? <aside className="purchase-card manual-quote-card"><p className="eyebrow">Título localizado</p><h2>Confirmemos tu ejemplar</h2><p>Antes de cotizarlo verificaremos disponibilidad, costo de envío a México y fecha de llegada.</p><p className="manual-quote-estimate">Referencia estimada: {money(book.price)} · El precio final puede cambiar.</p><a className="product-add manual-quote-button" href={contactLink(`Hola, encontré «${book.title}» en la librería. ¿Pueden confirmar disponibilidad y precio total con envío a México? ${location.origin}${bookPath(book.id)}`)} target="_blank" rel="noreferrer">Consultar disponibilidad y precio de envío ↗</a></aside> : <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><BookPrice className="price" book={book}/><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <><b>OXXO</b> o transferencia <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Para depositar o transferir, usa solo la cuenta de tu ticket. Si prefieres pagar con tarjeta, completa el pago en Mercado Pago.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>}
     </section>
     <div className="care-detail"><Support message={`Hola, ¿me ayudan a confirmar la edición, el estado y las fotos de «${book.title}»? ${location.origin}/libro/${book.id}/`}/></div>
     <section className="purchase-steps"><p className="eyebrow">Cómo recibir tu libro</p><div>
-      <p><b>01</b> Revisa la edición, el precio y la llegada estimada.</p>
-      <p><b>02</b> Paga por adelantado en OXXO, por transferencia o con Mercado Pago.</p>
+      <p><b>01</b> {manualQuote?'Solicita la confirmación de disponibilidad, precio total y envío.':'Revisa la edición, el precio y la llegada estimada.'}</p>
+      <p><b>02</b> {manualQuote?'Cuando confirmemos la cotización, te indicaremos cómo realizar el pago.':'Paga por adelantado en OXXO, por transferencia o con Mercado Pago.'}</p>
       <p><b>03</b> Consulta tu envío en la tienda o escríbenos por WhatsApp.</p>
     </div></section>
     {recommendations.length > 0 && <section className="book-recommendations" aria-labelledby="recommendations-title"><div className="recommendations-heading"><div><p className="eyebrow">Más libros por descubrir</p><h2 id="recommendations-title">Sigue explorando</h2></div><p>Más historias para tu próxima lectura.</p></div><div className="book-grid">{recommendations.map(item => <BookCard key={item.id} book={item} onOpen={onOpen} onAdd={onAdd} inCart={cart.some(selected => selected.id === item.id)} />)}</div></section>}
@@ -516,7 +525,7 @@ function AbeBooksOffer({ book }: { book: Book }) {
       <div><dt>Reputación del vendedor</dt><dd><SellerReputation book={book} /></dd></div>
     </dl>
     <p className="international-price-note">{bookSource(book.source).id === 'tobeiradeoza' ? 'Importe estimado convertido de euros a pesos mexicanos. La disponibilidad de envío a México, su costo y la llegada deben confirmarse antes de pagar.' : 'El precio puede ser más alto debido al país de origen del libro y los costos de envío internacional a México.'}</p>
-    {book.priceIncludesShipping === true && <p className="offer-shipping-status">El precio incluye envío a México.</p>}
+    {book.priceIncludesShipping === true && <p className="offer-shipping-status">La fuente indica envío a México; confirmaremos el costo y la disponibilidad antes de cotizar.</p>}
     {book.priceIncludesShipping === false && <p className="offer-shipping-status">Envío a México pendiente de cotizar.</p>}
     <details>
       <summary>Ubicación y detalles del envío</summary>

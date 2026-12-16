@@ -15,6 +15,9 @@ export function bookSource(value?: string) {
   if (source.includes('valhalla')) return { id: 'valhalla', label: 'Librería Valhalla' };
   return { id: 'other', label: 'Otras librerías' };
 }
+export function requiresManualQuote(source?:string):boolean{
+  return ['abebooks','tobeiradeoza','patricksrarebooks'].includes(bookSource(source).id);
+}
 
 // Andanzas and unknown sources follow the stores prioritized by the librería.
 const searchSources = ['buscalibre', 'amazon', 'mercadolibre', 'abebooks', 'gandhi', 'tobeiradeoza', 'libreroenandanzas', 'valhalla'];

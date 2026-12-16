@@ -13,3 +13,7 @@ html[data-theme=dark] .tracking-result .is-reached>span{background:#b9d77e;color
 .catalog-help,.theme-button,.catalog-meta,.card-delivery{line-height:1.6}
 html[data-theme=dark] .store-page .book-price.has-discount>strong{color:#bfe99f}
 html[data-theme=dark] .store-page .book-price.has-discount del{color:#ffb6b6}
+.manual-quote-button{display:flex!important;align-items:center;justify-content:center;text-align:center;text-decoration:none;min-height:44px;white-space:normal;line-height:1.35}
+.manual-quote-card h2{margin:8px 0 12px;font:400 clamp(24px,2vw,30px)/1.15 'DM Serif Display',Georgia,serif;color:var(--ink)}
+.manual-quote-card p{line-height:1.55;color:var(--muted)}
+.manual-quote-card .manual-quote-estimate{padding:12px 0;border-top:1px solid var(--rule);font-weight:600}

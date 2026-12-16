@@ -17,8 +17,8 @@ function load(file, dependencies = {}) {
 }
 const money = load('./src/services/money.ts');
 const delivery=load('./src/services/delivery.ts');
-const payment = load('./src/services/paymentInstructions.ts', { './money': money, './delivery':delivery });
 const source = load('./src/services/bookSource.ts');
+const payment = load('./src/services/paymentInstructions.ts', { './money': money, './delivery':delivery, './bookSource':source });
 const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
 const shelf=load('./src/services/readingShelf.ts',{'./promotionPrice':{}});
 const trust=load('./src/Trust.tsx',{'./trust.css':{},'./services/readingShelf':shelf,'./services/paymentInstructions':payment,'./services/money':money});
@@ -31,6 +31,7 @@ assert.equal(payment.paymentAmount(book), '$849.90');
 assert.equal(payment.paymentAmount({ ...book, price: 1390.02 }), '$1,390.02');
 for (const price of [0, -10, NaN, Infinity]) assert.equal(payment.paymentAmount({ ...book, price }), null);
 assert.equal(payment.paymentAmount({ ...book, priceIncludesShipping: false }), null);
+assert.equal(payment.paymentAmount({ ...book, source:'abebooks' }), null,'manual quotes never expose deposit instructions');
 assert.equal(payment.estimatedArrival({ ...book, delivery: 'No disponible' }), 'Por confirmar con la librería');
 assert.equal(payment.estimatedArrival({...book,deliveryBaseDate:'2026-12-10'}), 'Del 24 de diciembre de 2026 al 30 de diciembre de 2026');
 const ticket = renderToStaticMarkup(createElement(OxxoTicket, { book, onClose() {} }));

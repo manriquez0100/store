@@ -11,7 +11,8 @@ function load(file, globals = {}, dependencies = {}) {
 }
 const money=load('./src/services/money.ts');
 const delivery=load('./src/services/delivery.ts');
-const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery});
+const source=load('./src/services/bookSource.ts',{URL});
+const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery,'./bookSource':source});
 let texts = [], canvas, scale = 1;
 const context = {
   font: '', fillStyle: '', textBaseline: '',

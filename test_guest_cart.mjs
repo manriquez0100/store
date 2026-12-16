@@ -12,8 +12,9 @@ function load(path, dependencies = {}) {
 }
 const promotions=load('./src/services/promotionPrice.ts');
 const delivery=load('./src/services/delivery.ts');
+const bookSource=load('./src/services/bookSource.ts',{URL});
 const cart = load('./src/services/guestCart.ts',{'./promotionPrice':promotions,'./delivery':delivery});
-const checkout = load('./src/services/checkout.ts', { './delivery':delivery, './catalogRepository': { getCatalogBook() { throw Error('Unexpected network'); } } });
+const checkout = load('./src/services/checkout.ts', { './delivery':delivery, './bookSource':bookSource, './catalogRepository': { getCatalogBook() { throw Error('Unexpected network'); } } });
 const a = { id: 'a', title: 'Libro A', author: 'Autora', price: 10.10, stock: 1, imageUrl: 'https://example.test/a.webp', secret: 'do not persist' };
 const b = { ...a, id: 'b', title: 'Libro B', price: 20.20, priceIncludesShipping: false };
 const selection = cart.addCartBook(cart.addCartBook([], a), b);
@@ -34,6 +35,8 @@ assert.equal(cart.cartBook({ ...a, imageUrl: 'javascript:alert(1)' }).imageUrl, 
 const fresh = await checkout.refreshCheckoutBooks(selection, async id => ({ ...a, id, price: id === 'a' ? 99.90 : 22.20 }));
 assert.equal(Object.keys(fresh.problems).length, 0);
 assert.equal(fresh.books[0].price, 99.90, 'checkout uses live prices rather than local snapshots');
+const quote=await checkout.refreshCheckoutBooks([a],async()=>({...a,source:'patricksrarebooks'}));
+assert.ok(quote.problems.a?.includes('Confirma disponibilidad'),'specialist books require a manual quote before checkout');
 const unavailable = await checkout.refreshCheckoutBooks(selection, async id => {
   if (id === 'a') throw Error('404');
   return { ...b, stock: 0 };

@@ -60,12 +60,23 @@ for(let n=1;n<=catalogPages;n++){
   const html=`<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head(title,'Explora los libros de nuestro catálogo.',path,website)}${css}${fallbackStyle}</head><body><main class="seo-fallback"><a href="/">Volver a la librería</a><h1>Catálogo de libros</h1><p>Página ${n} de ${catalogPages}</p><ul>${links}</ul><nav>${prev} ${next}</nav></main></body></html>`;
   await mkdir('dist'+path,{recursive:true});await writeFile('dist'+path+'index.html',html);
 }
-const urls=['/','/catalogo/',...Array.from({length:Math.max(0,catalogPages-1)},(_,i)=>`/catalogo/pagina-${i+2}/`),...books.map(b=>pathFor(b.id))];
+const urls=['/','/catalogo/','/libros-raros/',...Array.from({length:Math.max(0,catalogPages-1)},(_,i)=>`/catalogo/pagina-${i+2}/`),...books.map(b=>pathFor(b.id))];
 await writeFile('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(path=>`<url><loc>${escape(origin+path)}</loc></url>`).join('\n')+'\n</urlset>');
 console.log(`SEO generated: ${books.length} book pages, ${catalogPages} catalog pages and sitemap.`);
 
 await mkdir('dist/ofertas-navidenas',{recursive:true});
 await writeFile('dist/ofertas-navidenas/index.html',page('Ofertas navideñas | '+brand,'Libros en promoción hasta el 20 de diciembre de 2026. Consulta precios y llegada.','/ofertas-navidenas/','<h1>Ofertas navideñas</h1><p>Promoción hasta el 20 de diciembre de 2026. Consulta las ofertas vigentes y la llegada de cada libro.</p><a href="/">Volver a la librería</a>',website));
+
+const rareSources=new Set(['abebooks','tobeiradeoza','patricksrarebooks']);
+const rareSource=book=>String(entries[book.id]?.source||book.source||'').toLowerCase().replace(/[^a-z]/g,'');
+const rareBuckets=[...rareSources].map(source=>books.filter(book=>rareSource(book)===source));
+const rareBooks=[];
+for(let offset=0;rareBooks.length<rareBuckets.reduce((count,bucket)=>count+bucket.length,0);offset++){
+  for(const bucket of rareBuckets)if(offset<bucket.length)rareBooks.push(bucket[offset]);
+}
+const rareBody=`<h1>Libros con historia</h1><p>Ejemplares localizados en librerías especializadas. La edición, condición y antigüedad se confirman en cada ficha. Disponibilidad y precio total con envío sujetos a cotización.</p><ul>${rareBooks.slice(0,40).map(book=>`<li><a href="${pathFor(book.id)}">${escape(book.title)}</a></li>`).join('')}</ul><a href="/">Volver a la librería</a>`;
+await mkdir('dist/libros-raros',{recursive:true});
+await writeFile('dist/libros-raros/index.html',page('Libros con historia | '+brand,'Explora ejemplares localizados en librerías especializadas de distintos países. Confirmamos disponibilidad y envío antes de cotizar.','/libros-raros/',rareBody,website).replace('</head>',fallbackStyle+'</head>'));
 
 // Private capability links have a static noindex page before React hydrates.
 await mkdir('dist/mi-busqueda',{recursive:true});
