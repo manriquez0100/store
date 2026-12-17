@@ -13,8 +13,9 @@ import { CartPage } from './CartPage';
 import { useGuestCart } from './useGuestCart';
 import { addCartBook } from './services/guestCart';
 import { refreshCheckoutBooks } from './services/checkout';
-import { contactLink, estimatedArrival, WHATSAPP_NUMBER } from './services/paymentInstructions';
-import { bookSource, bookSourcePriority, requiresManualQuote } from './services/bookSource';
+import { contactLink, estimatedArrival } from './services/paymentInstructions';
+import { bookSource, bookSourcePriority } from './services/bookSource';
+import { confirmationMessage, purchaseReadiness } from './services/purchaseReadiness';
 import type { Book } from './types';
 import { MercadoPagoCheckout } from './MercadoPagoCheckout';
 import { Journey, Support } from './Trust';
@@ -67,7 +68,7 @@ function Cover({ book, large = false, imageUrl = book.imageUrl, imageAlt }: { bo
 }
 
 export function BookGallery({ book, large = false, onOpen }: { book: Book; large?: boolean; onOpen?: () => void }) {
-  const images = [...new Set([book.imageUrl, ...(book.imageUrls || [])].filter((url): url is string => !!url?.trim()))];
+  const images = [...new Set([...(large && book.actualPhotoUrl?.startsWith('https://') ? [book.actualPhotoUrl] : []), book.imageUrl, ...(book.imageUrls || [])].filter((url): url is string => !!url?.trim()))];
   const [index, setIndex] = useState(0);
   const current = Math.min(index, Math.max(0, images.length - 1));
   useEffect(() => setIndex(0), [book.id]);
@@ -109,6 +110,7 @@ function Pagination({ currentPage, totalPages, onPageChange }: {
 
 function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: string) => void; onAdd: (book: Book) => void; inCart: boolean }) {
   book=applyPromotion(book);
+  const status = purchaseReadiness(book);
   const author = bibliographicText(book.author);
   const edition = bibliographicText(book.edition) || bibliographicText(book.format);
   const condition = bibliographicText(book.condition);
@@ -127,11 +129,11 @@ function BookCard({ book, onOpen, onAdd, inCart }: { book: Book; onOpen: (id: st
         </svg>
         {estimatedArrival(book)}
       </small>
-      {(book.priceIncludesShipping === false || requiresManualQuote(book.source)) && <small className="card-shipping-note">Título localizado · precio final y envío por confirmar</small>}
+      {!status.ready && <small className="card-shipping-note">{status.explanation}</small>}
       <BookPrice className="card-price" book={book}/>
-      {requiresManualQuote(book.source) ? <a className="product-add manual-quote-button" href={contactLink(`Hola, encontré «${book.title}» en la librería. ¿Pueden confirmar disponibilidad y precio total con envío a México? ${location.origin}${bookPath(book.id)}`)} target="_blank" rel="noreferrer">Consultar disponibilidad y envío ↗</a> : <button type="button" className="product-add" disabled={book.stock <= 0} onClick={() => onAdd(book)}
+      {!status.ready ? <a className="product-add manual-quote-button" href={contactLink(confirmationMessage(book))} target="_blank" rel="noreferrer">{status.action} ↗</a> : <button type="button" className="product-add" onClick={() => onAdd(book)}
         aria-label={`${inCart ? 'Ver en el carrito' : 'Agregar al carrito'}: ${book.title}`}>
-        {book.stock <= 0 ? 'Consultar existencias' : inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}
+        {inCart ? 'En el carrito · Ver →' : 'Agregar al carrito'}
       </button>}
       {book.regularPrice&&<span className="gift-bow" role="img" aria-label="Oferta navideña"><svg viewBox="0 0 40 36" fill="currentColor"><path d="M20 15C-3 17 0-8 16 5l4 8 4-8C40-8 43 17 20 15ZM17 18 8 34l-2-8-6 1 13-13Zm6 0 9 16 2-8 6 1-13-13Z"/></svg><span>Un libro para regalar</span></span>}
     </div>
@@ -480,11 +482,11 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
     else getCatalogRecommendations(book.id).then(items => { if (!cancelled) setRecommendations(items); }).catch(() => {});
     return () => { cancelled = true; };
   }, [book.id]);
-  const whatsappMessage = encodeURIComponent(`Hola, quiero comprar “${book.title}” por ${money(book.price)}.`);
-  const manualQuote=requiresManualQuote(book.source);
+  const humanPaymentLink = contactLink(`Hola, quiero contactarme con una persona antes de hacer mi pago por «${book.title}». En la ficha aparece ${money(book.price)}. ¿Me pueden orientar? ${location.origin}${bookPath(book.id)}`);
+  const status=purchaseReadiness(book);
   return <>
     <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
-      <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>Ver fotografía del ejemplar ↗</a> : 'Imágenes de referencia. Puedes pedir fotos del ejemplar antes de pagar.'}</p><BookShareCard book={book} /></div>
+      <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <><strong>El libro que ves es el que recibes.</strong> Revisa la <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>fotografía del ejemplar ↗</a></> : <><strong>Queremos que el libro que ves sea el que recibes.</strong> La portada puede ser de referencia; confirma edición y estado con nosotros antes de pagar.</>}</p><BookShareCard book={book} /></div>
       <article className="detail-copy">
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>
@@ -501,12 +503,12 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
           {bibliographicText(book.isbn) && <div><dt>ISBN</dt><dd>{book.isbn}</dd></div>}
         </dl>
       </article>
-      {manualQuote ? <aside className="purchase-card manual-quote-card"><p className="eyebrow">Título localizado</p><h2>Confirmemos tu ejemplar</h2><p>Antes de cotizarlo verificaremos disponibilidad, costo de envío a México y fecha de llegada.</p><p className="manual-quote-estimate">Referencia estimada: {money(book.price)} · El precio final puede cambiar.</p><a className="product-add manual-quote-button" href={contactLink(`Hola, encontré «${book.title}» en la librería. ¿Pueden confirmar disponibilidad y precio total con envío a México? ${location.origin}${bookPath(book.id)}`)} target="_blank" rel="noreferrer">Consultar disponibilidad y precio de envío ↗</a></aside> : <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock > 0 ? `${book.stock} disponible${book.stock === 1 ? '' : 's'}` : 'Consulta existencias'}</p><BookPrice className="price" book={book}/><p className="delivery">⌁ Llegada estimada: {estimatedArrival(book)}</p><button type="button" className="product-add detail-add" disabled={checking || book.stock <= 0} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking || book.stock <= 0} onClick={onBuy}>{checking ? 'Confirmando…' : <><b>OXXO</b> o transferencia <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" disabled={book.stock <= 0} onClick={onMercadoPago}>Pagar con Mercado Pago →</button><p className="payment-note payment-security">Para depositar o transferir, usa solo la cuenta de tu ticket. Si prefieres pagar con tarjeta, completa el pago en Mercado Pago.</p><a className="purchase-whatsapp" href={`https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`} target="_blank" rel="noreferrer">Consultar este ejemplar ↗</a></aside>}
+      {!status.ready ? <aside className="purchase-card manual-quote-card"><p className="eyebrow">Datos pendientes de confirmar</p><h2>{status.action}</h2><p>{status.explanation}</p><BookPrice className="price" book={book}/><div className="purchase-cost-breakdown"><div><span>{status.shippingConfirmed ? 'Precio publicado' : 'Precio de referencia'}</span><strong>{money(book.price)}</strong></div><div><span>Envío</span><strong>{status.shippingConfirmed ? 'Incluido · $0 adicional' : 'Por confirmar'}</strong></div><div><span>{status.shippingConfirmed ? 'Total publicado' : 'Total a pagar'}</span><strong>{status.shippingConfirmed ? money(book.price) : 'Por confirmar'}</strong></div></div><p className="delivery">Llegada: {status.arrival}</p><a className="product-add manual-quote-button" href={contactLink(confirmationMessage(book))} target="_blank" rel="noreferrer">{status.action} por WhatsApp ↗</a></aside> : <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock} {book.stock === 1 ? 'ejemplar' : 'ejemplares'} según la última ficha</p><BookPrice className="price" book={book}/><div className="purchase-cost-breakdown"><div><span>Precio publicado</span><strong>{money(book.price)}</strong></div><div><span>Envío</span><strong>Incluido · $0 adicional</strong></div><div><span>Total</span><strong>{money(book.price)}</strong></div></div><p className="delivery">⌁ Llegada estimada: {status.arrival}</p><button type="button" className="product-add detail-add" disabled={checking} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button><button type="button" className="oxxo-button purchase-oxxo" disabled={checking} onClick={onBuy}>{checking ? 'Confirmando…' : <><b>OXXO</b> o transferencia <span>→</span></>}</button>{checkoutError && <p className="cart-problem" role="alert">{checkoutError}</p>}<button type="button" className="mp-cart" onClick={onMercadoPago}>Pagar con Mercado Pago →</button><a className="human-payment-link" href={humanPaymentLink} target="_blank" rel="noreferrer">quiero contactarme con una persona antes de hacer mi pago. ↗</a><p className="payment-note payment-security">Para depositar o transferir, usa solo la cuenta de tu ticket. Si prefieres pagar con tarjeta, completa el pago en Mercado Pago.</p></aside>}
     </section>
     <div className="care-detail"><Support message={`Hola, ¿me ayudan a confirmar la edición, el estado y las fotos de «${book.title}»? ${location.origin}/libro/${book.id}/`}/></div>
     <section className="purchase-steps"><p className="eyebrow">Cómo recibir tu libro</p><div>
-      <p><b>01</b> {manualQuote?'Solicita la confirmación de disponibilidad, precio total y envío.':'Revisa la edición, el precio y la llegada estimada.'}</p>
-      <p><b>02</b> {manualQuote?'Cuando confirmemos la cotización, te indicaremos cómo realizar el pago.':'Paga por adelantado en OXXO, por transferencia o con Mercado Pago.'}</p>
+      <p><b>01</b> {!status.ready?'Solicita la confirmación de disponibilidad, precio total y envío.':'Revisa la edición, el precio y la llegada estimada.'}</p>
+      <p><b>02</b> {!status.ready?'Cuando confirmemos la cotización, te indicaremos cómo realizar el pago.':'Paga por adelantado en OXXO, por transferencia o con Mercado Pago.'}</p>
       <p><b>03</b> Consulta tu envío en la tienda o escríbenos por WhatsApp.</p>
     </div></section>
     {recommendations.length > 0 && <section className="book-recommendations" aria-labelledby="recommendations-title"><div className="recommendations-heading"><div><p className="eyebrow">Más libros por descubrir</p><h2 id="recommendations-title">Sigue explorando</h2></div><p>Más historias para tu próxima lectura.</p></div><div className="book-grid">{recommendations.map(item => <BookCard key={item.id} book={item} onOpen={onOpen} onAdd={onAdd} inCart={cart.some(selected => selected.id === item.id)} />)}</div></section>}

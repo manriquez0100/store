@@ -12,7 +12,8 @@ function load(file, globals = {}, dependencies = {}) {
 const money=load('./src/services/money.ts');
 const delivery=load('./src/services/delivery.ts');
 const source=load('./src/services/bookSource.ts',{URL});
-const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery,'./bookSource':source});
+const readiness=load('./src/services/purchaseReadiness.ts',{}, {'./money':money,'./delivery':delivery,'./bookSource':source});
+const payment = load('./src/services/paymentInstructions.ts',{}, {'./money':money,'./delivery':delivery,'./purchaseReadiness':readiness});
 let texts = [], canvas, scale = 1;
 const context = {
   font: '', fillStyle: '', textBaseline: '',
@@ -26,7 +27,7 @@ const document = { baseURI:'https://store.example/', fonts: { ready: Promise.res
   return canvas;
 } };
 const { createTicketImage } = load('./src/services/ticketImage.ts', { document, Blob, URL, AbortSignal, fetch: async () => { throw Error('CORS'); } }, { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
-const book = { id: 'a', title: 'Libro A', author: 'Autora', price: 849.9, stock: 1, delivery: '10 días', imageUrl: 'https://example.test/blocked.jpg' };
+const book = { id: 'a', title: 'Libro A', author: 'Autora', price: 849.9, stock: 1, priceIncludesShipping:true, delivery: '10 días', imageUrl: 'https://example.test/blocked.jpg' };
 const result = await createTicketImage([book, { ...book, id: 'b', title: 'Libro B', price: 1390.02 }]);
 assert.equal(result.blob.type, 'image/png');
 assert.equal(result.missingCovers, 2);

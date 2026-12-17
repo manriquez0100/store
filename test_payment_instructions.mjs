@@ -18,12 +18,13 @@ function load(file, dependencies = {}) {
 const money = load('./src/services/money.ts');
 const delivery=load('./src/services/delivery.ts');
 const source = load('./src/services/bookSource.ts');
-const payment = load('./src/services/paymentInstructions.ts', { './money': money, './delivery':delivery, './bookSource':source });
+const readiness=load('./src/services/purchaseReadiness.ts',{'./money':money,'./delivery':delivery,'./bookSource':source});
+const payment = load('./src/services/paymentInstructions.ts', { './money': money, './delivery':delivery, './purchaseReadiness':readiness });
 const ticketImage = load('./src/services/ticketImage.ts', { './paymentInstructions': payment, './coverProxy':{coverProxyUrl:async()=>null} });
 const shelf=load('./src/services/readingShelf.ts',{'./promotionPrice':{}});
 const trust=load('./src/Trust.tsx',{'./trust.css':{},'./services/readingShelf':shelf,'./services/paymentInstructions':payment,'./services/money':money});
 const { OxxoTicket } = load('./src/OxxoTicket.tsx', { './Trust':trust, './services/paymentInstructions': payment, './services/bookSource': source, './services/ticketImage': ticketImage, './services/delivery':delivery, './services/cardDownload':{browserDownload(){}} });
-const book = { id: 'test-book', title: 'El pájaro espino', author: 'Colleen McCullough', price: 849.9,
+const book = { id: 'test-book', title: 'El pájaro espino', author: 'Colleen McCullough', price: 849.9, stock:1, priceIncludesShipping:true,
   delivery: '10 a 14 días hábiles', imageUrl: 'https://example.test/book.jpg' };
 assert.equal(payment.OXXO_DEPOSIT_NUMBER, '4152314360776135');
 assert.equal(payment.OXXO_DEPOSIT_DISPLAY.replaceAll(' ', ''), payment.OXXO_DEPOSIT_NUMBER);
@@ -31,6 +32,10 @@ assert.equal(payment.paymentAmount(book), '$849.90');
 assert.equal(payment.paymentAmount({ ...book, price: 1390.02 }), '$1,390.02');
 for (const price of [0, -10, NaN, Infinity]) assert.equal(payment.paymentAmount({ ...book, price }), null);
 assert.equal(payment.paymentAmount({ ...book, priceIncludesShipping: false }), null);
+const mundo={...book,id:'a20917e25f062f1a54ec33a8',title:'Mundo sin dioses 2. La razón y la ira',source:'gandhi',price:449,delivery:'Fecha de llegada por confirmar',priceIncludesShipping:false};
+assert.equal(readiness.purchaseReadiness(mundo).action,'Confirmar envío y fecha');
+assert.equal(payment.paymentAmount(mundo),null,'do not issue payment instructions for the published book with unknown shipping and arrival');
+assert.equal(payment.paymentAmount({...mundo,priceIncludesShipping:true,delivery:'10 días hábiles'}),'$449');
 assert.equal(payment.paymentAmount({ ...book, source:'abebooks' }), null,'manual quotes never expose deposit instructions');
 assert.equal(payment.estimatedArrival({ ...book, delivery: 'No disponible' }), 'Por confirmar con la librería');
 assert.equal(payment.estimatedArrival({...book,deliveryBaseDate:'2026-12-10'}), 'Del 24 de diciembre de 2026 al 30 de diciembre de 2026');

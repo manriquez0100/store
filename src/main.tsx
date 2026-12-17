@@ -12,6 +12,7 @@ import './readability.css';
 import './storefrontTrust.css';
 import './footer.css';
 import './reader.css';
+import './purchaseClarity.css';
 
 migrateBookLink();
 startStoreActivity();

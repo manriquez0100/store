@@ -124,6 +124,7 @@ export function StoreHeader({home,query,onChange,onSearch,onHome,onBack,cartCoun
             </div>
             <button type="submit" data-analytics="catalog_search">Buscar mi libro <Icon name="arrow"/></button>
           </form>
+          {home && <p className="reader-search-help">La búsqueda es gratis y sin compromiso. Si no está en el catálogo, lo buscamos en otras librerías y te damos un enlace para seguir el avance.</p>}
           {home && <SearchStats/>}
         </div>
       </div>
