@@ -1,10 +1,11 @@
 import {postCatalogAnalytics,trackCatalogEvent} from './catalogAnalytics';
 import {observeDeepSearchRequests} from './deepSearch';
+import {layoutVariant} from './layoutExperiment';
 
 type Page='home'|'search'|'book'|'cart'|'offers';
 type Fields={bookId?:string;bookTitle?:string;query?:string;orderId?:string;count?:number;resultCount?:number;depth?:number;method?:'mercadopago'|'oxxo_transfer';sort?:string;reason?:string;control?:string;area?:string};
 type Event=Fields&{action:string;page:Page;at:string};
-type Session={sessionId:string;startedAt:string;lastAt:number;device:string;referral:string};
+type Session={sessionId:string;startedAt:string;lastAt:number;device:string;referral:string;variant:'dense'|'editorial'};
 type Batch=Omit<Session,'lastAt'>&{batchId:string;events:Event[]};
 const key='lbm-store-activity-v1';
 let session:Session|undefined,queue:Batch[]=[],pending:Event[]=[],sending=false,started=false;
@@ -16,9 +17,9 @@ function current(){
     while(session&&pending.length)pack();
     let host='';try{host=new URL(document.referrer).hostname;}catch{/* Direct visit. */}
     const referral=/facebook\.com$|fb\.com$/.test(host)?'facebook':/instagram\.com$/.test(host)?'instagram':/google\./.test(host)?'google':host?'other':'direct';
-    session={sessionId:crypto.randomUUID(),startedAt:new Date().toISOString(),lastAt:Date.now(),device:innerWidth<640?'mobile':innerWidth<1024?'tablet':'desktop',referral};
+    session={sessionId:crypto.randomUUID(),startedAt:new Date().toISOString(),lastAt:Date.now(),device:innerWidth<640?'mobile':innerWidth<1024?'tablet':'desktop',referral,variant:layoutVariant()};
   }
-  session.lastAt=Date.now();return session;
+  session.lastAt=Date.now();session.variant=layoutVariant();return session;
 }
 function pack(){if(!pending.length||!session)return;const {lastAt:_,...metadata}=session;queue.push({...metadata,batchId:crypto.randomUUID(),events:pending.splice(0,20)});queue=queue.slice(-5);persist();}
 export async function flushStoreActivity(){

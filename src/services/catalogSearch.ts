@@ -12,6 +12,18 @@ export const bookSearchText = (book: Book) => join([
 
 const significant = (term: string) => !['el','la','los','las','de','del','en','un','una','y','a','al','por','the','of','and'].includes(term);
 const withoutLeadingArticle = (value: string) => value.replace(/^(?:el|la|los|las|un|una|the|a|an) /, '');
+function oneEditAway(a:string,b:string){
+  if(a===b)return true;
+  if(Math.abs(a.length-b.length)>1)return false;
+  let i=0,j=0,edits=0;
+  while(i<a.length&&j<b.length){
+    if(a[i]===b[j]){i++;j++;continue;}
+    if(++edits>1)return false;
+    if(a.length>=b.length)i++;
+    if(b.length>=a.length)j++;
+  }
+  return edits+(i<a.length||j<b.length?1:0)<=1;
+}
 
 export function catalogMatcher(query: string) {
   const phrase = normalizeSearch(query);
@@ -45,9 +57,16 @@ export function catalogMatcher(query: string) {
     }
     // Keep incomplete typing useful, but never match an isolated digit inside
     // another volume number or letters in the middle of an unrelated word.
-    return required.every(word => words.includes(word) ||
+    const partial=required.every(word => words.includes(word) ||
       (/^[a-z]{3,}$/.test(word) && words.some(candidate => candidate.startsWith(word))))
       ? 100 + Math.floor(coverage / required.length * 50) : 0;
+    if(partial)return partial;
+    // A single typo in a sufficiently long word can still find a book, but
+    // it always ranks below exact and prefix matches.
+    const near=(candidates:string[])=>required.every(word=>candidates.includes(word)||
+      (word.length>=5&&candidates.some(candidate=>candidate.length>=4&&oneEditAway(word,candidate))));
+    if(near(titleWords))return 90-Math.min(Math.max(0,titleWords.length-required.length)*2,20);
+    return near(words)?60:0;
   };
 }
 

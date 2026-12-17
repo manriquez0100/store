@@ -11,7 +11,7 @@ function load(name, require) {
   return exports;
 }
 const pricing = load('promotionPrice');
-const {homeShelves,bibliographicText} = load('readingShelf', path => {
+const {homeShelves,bibliographicText,thematicShelves} = load('readingShelf', path => {
   assert.equal(path, './promotionPrice');
   return pricing;
 });
@@ -36,4 +36,7 @@ assert.equal(homeShelves(books.slice(3,5),now).offers.length,1);
 assert.equal(homeShelves([],now).offers.length,0);
 for (const v of ['Autor no disponible',' No disponible.',undefined]) assert.equal(bibliographicText(v),'');
 assert.equal(bibliographicText('  Tapa dura  '),'Tapa dura');
+const themed=thematicShelves(picks,now);
+assert.equal(themed.length,2);
+assert.equal(themed.flatMap(shelf=>shelf.books).length,picks.length);
 console.log('Portada verificada: estantes distintos, prioridad de portadas, vigencia y datos bibliográficos.');

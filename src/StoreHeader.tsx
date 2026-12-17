@@ -90,7 +90,7 @@ export function StoreHeader({home,worldSearch,query,onChange,onSearch,onHome,onW
           <BookMark/><span>Los libros de<br/>la buena memoria</span>
         </button>
         <nav className="reader-links" aria-label="Explorar la librería">
-          <a href="/#catalogo">Catálogo</a><a href="/#busqueda-mundial" onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();onWorldSearch();}} aria-current={worldSearch ? 'page' : undefined}>Búsqueda en todo el mundo</a><a href="/libros-raros/">Libros con historia</a><a href="/#ofertas">Ofertas</a><a href="/#nuestra-historia">Nuestra historia</a>
+          <a href="/#catalogo">Catálogo</a><a href="/#busqueda-mundial" onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();onWorldSearch();}} aria-current={worldSearch ? 'page' : undefined}>Búsqueda en todo el mundo</a><a href="/libros-raros/">Libros con historia</a><a href="/#ofertas">Ofertas</a><a href="/#favoritos">Guardados ♡</a><a href="/#nuestra-historia">Nuestra historia</a>
         </nav>
         <nav className="reader-actions" aria-label="Atención y compras">
           <a href={helpLink} target="_blank" rel="noreferrer" aria-label="Hablemos por WhatsApp"><WhatsAppIcon/><span>WhatsApp</span></a>
