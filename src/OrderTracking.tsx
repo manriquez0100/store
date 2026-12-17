@@ -1,6 +1,7 @@
 import {Policies} from './Trust';
 import { useEffect, useRef, useState } from 'react';
 import { contactLink, WHATSAPP_NUMBER } from './services/paymentInstructions';
+import { mexicoToday, orderProgress } from './services/orderProgress';
 import './orderTracking.css';
 
 type ProgressOrder={folio:string;bookTitle:string;quantity?:number;imageUrl?:string;customerName?:string;customerLabel:string;status:'preparando'|'en_envio'|'entregado';estimatedArrival:string;soldOn:string;deliveredAt?:string};
@@ -12,8 +13,9 @@ function TrackingCover({order}:{order:ProgressOrder}){
   return <div className="tracking-cover">{order.imageUrl&&!failed?<img src={order.imageUrl} alt={'Portada de '+order.bookTitle} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<span role="img" aria-label={'Portada no disponible de '+order.bookTitle}>LBM<small>Tu próxima lectura</small></span>}</div>;
 }
 export function OrderTracking({onClose}:{onClose:()=>void}){
-  const dialog=useRef<HTMLDialogElement>(null),[query,setQuery]=useState(''),[orders,setOrders]=useState<ProgressOrder[]>([]),[searched,setSearched]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[more,setMore]=useState(false);
+  const dialog=useRef<HTMLDialogElement>(null),[query,setQuery]=useState(''),[orders,setOrders]=useState<ProgressOrder[]>([]),[searched,setSearched]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[more,setMore]=useState(false),[today,setToday]=useState(mexicoToday);
   useEffect(()=>{dialog.current?.showModal();},[]);
+  useEffect(()=>{const timer=setInterval(()=>setToday(mexicoToday()),60_000);return()=>clearInterval(timer);},[]);
   async function search(e:React.FormEvent){
     e.preventDefault();setBusy(true);setError('');setOrders([]);setSearched(false);
     try{
@@ -30,8 +32,9 @@ export function OrderTracking({onClose}:{onClose:()=>void}){
       <form onSubmit={search}><label htmlFor="tracking-query">Nombre, libro comprado o folio</label><div className="tracking-search"><input id="tracking-query" required minLength={3} maxLength={300} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ej. nombre completo o título del libro"/><button disabled={busy}>{busy?'Consultando…':'Consultar avance'}</button></div></form>
       {busy&&<p role="status">Consultando el avance de tu pedido…</p>}{error&&<p role="alert" className="tracking-error">{error}</p>}
       {searched&&!orders.length&&<p role="status">No encontramos información con esos datos. Prueba con tu nombre completo, el título completo o el folio.</p>}
-      <div aria-live="polite">{orders.map(order=>{const current=stages.findIndex(([id])=>id===order.status);return <article className="tracking-result" key={order.folio}><div className="tracking-result-book"><TrackingCover order={order}/><div className="tracking-result-book-info"><div className="tracking-result-heading"><span>{order.folio}</span></div><h3>{order.bookTitle} ×{order.quantity||1}</h3><p className="tracking-customer">Cliente: <strong>{order.customerName||order.customerLabel}</strong></p><p>Ejemplares: <strong>{order.quantity||1}</strong></p></div></div>
+      <div aria-live="polite">{orders.map(order=>{const current=stages.findIndex(([id])=>id===order.status),progress=orderProgress(order,today);return <article className="tracking-result" key={order.folio}><div className="tracking-result-book"><TrackingCover order={order}/><div className="tracking-result-book-info"><div className="tracking-result-heading"><span>{order.folio}</span></div><h3>{order.bookTitle} ×{order.quantity||1}</h3><p className="tracking-customer">Cliente: <strong>{order.customerName||order.customerLabel}</strong></p><p>Ejemplares: <strong>{order.quantity||1}</strong></p></div></div>
         <ol aria-label="Avance del pedido">{stages.map(([id,label],index)=><li key={id} className={index<=current?'is-reached':''} aria-current={index===current?'step':undefined}><span aria-hidden="true">{index<current?'✓':index+1}</span>{label}</li>)}</ol>
+        <div className="tracking-progress"><div className="tracking-progress-heading"><span>Avance estimado</span><strong>{Math.round(progress.percent)} %</strong></div><div className="tracking-progress-track" role="progressbar" aria-label={'Avance estimado del pedido '+order.folio} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.percent)}><span className="tracking-progress-fill" style={{width:`${progress.percent}%`}}/></div><p className="tracking-progress-message">{progress.message}</p><small>La barra refleja el tiempo estimado y la etapa registrada; el envío se confirma por separado.</small></div>
         <p className="tracking-arrival">{order.status==='entregado'?<>Entregado{order.deliveredAt?' el '+date(order.deliveredAt):''}.</>:<>Llegada estimada a tu domicilio: <strong>{date(order.estimatedArrival)}</strong></>}</p>
         {order.status==='entregado'&&<p>¿Recibiste bien tu libro? <a href={contactLink('Hola, sobre mi pedido '+order.folio+'…')} target="_blank" rel="noreferrer">Habla con nosotros</a> o, si quieres, <a href="https://www.facebook.com/100064161546206" target="_blank" rel="noreferrer">comparte tu experiencia</a>.</p>}</article>;})}</div>
       {more&&<p>Hay más coincidencias. Escribe el título completo o tu folio para encontrar tu pedido.</p>}
