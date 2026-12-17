@@ -11,6 +11,7 @@ export const bookSearchText = (book: Book) => join([
 ]);
 
 const significant = (term: string) => !['el','la','los','las','de','del','en','un','una','y','a','al','por','the','of','and'].includes(term);
+const withoutLeadingArticle = (value: string) => value.replace(/^(?:el|la|los|las|un|una|the|a|an) /, '');
 
 export function catalogMatcher(query: string) {
   const phrase = normalizeSearch(query);
@@ -24,9 +25,14 @@ export function catalogMatcher(query: string) {
     const isbn = entry.isbn?.replace(/[^0-9x]/gi, '').toLowerCase();
     const compact = phrase.replace(/ /g, '');
     if (isbn && /^[0-9]{9}(?:[0-9x]|[0-9]{4})$/.test(compact) && isbn === compact) return 590;
+    if (withoutLeadingArticle(title) === withoutLeadingArticle(phrase)) return 580;
     const titleWords = title.split(' ');
     const paddedTitle = ' ' + title + ' ';
-    if (paddedTitle.includes(' ' + phrase + ' ')) return title.startsWith(phrase + ' ') ? 550 : 530;
+    if (paddedTitle.includes(' ' + phrase + ' ')) {
+      const extraWords = Math.max(0, titleWords.length - terms.length);
+      const startsWithPhrase = withoutLeadingArticle(title).startsWith(withoutLeadingArticle(phrase) + ' ');
+      return (startsWithPhrase ? 550 : 530) - Math.min(extraWords * 2, 18);
+    }
     const coverage = required.filter(word => titleWords.includes(word)).length;
     if (coverage === required.length) return 450;
     const author = normalizeSearch(entry.author ?? '');

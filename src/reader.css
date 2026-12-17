@@ -478,6 +478,11 @@ html[data-theme=dark] .search-journey .book-card-info .card-price>strong {color:
 @media(max-width:600px) {
   .reader-links {justify-content:center;column-gap:15px}
   .reader-links a {padding-block:7px}
+  .reader-compact:not(.reader-world) .reader-links,.reader-world .reader-links {
+    display:flex;flex-wrap:nowrap;justify-content:flex-start;max-width:100%;min-width:0;
+    overflow-x:auto;overscroll-behavior-x:contain;white-space:nowrap;scrollbar-width:thin;
+  }
+  .reader-compact .reader-links a {flex:0 0 auto}
   .search-journey .book-grid.catalog-density {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 9px}
   .search-journey .catalog-density .book-card:not(:only-child) .book-cover {height:clamp(135px,40vw,205px)}
   .search-journey .catalog-density .book-card:not(:only-child) .book-card-info {padding:10px}

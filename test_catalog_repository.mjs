@@ -188,6 +188,8 @@ console.log('Search store priority passed: both search flows, all pages, source 
 
 const rankMatch = searchHelpers.catalogMatcher('PÁJARO ESPINO');
 assert.ok(rankMatch({title:'Pájaro espino'}) > rankMatch({title:'El pájaro espino, memorias'}));
+assert.ok(rankMatch({title:'El pájaro espino'}) > rankMatch({title:'El pájaro espino o los tres pies del gato'}));
+assert.ok(rankMatch({title:'El pájaro espino'}) > rankMatch({title:'Pájaro espino, el PDL NE'}));
 assert.ok(rankMatch({title:'El pájaro espino, memorias'}) > rankMatch({title:'Historia de Australia',text:'pajaro espino'}));
 assert.equal(searchHelpers.catalogMatcher('libro 4')({title:'Libro 44'}),0);
 assert.equal(searchHelpers.catalogMatcher('cuéll')({title:'Matemáticas',text:'Juan Antonio Cuéllar'})>0,true);
