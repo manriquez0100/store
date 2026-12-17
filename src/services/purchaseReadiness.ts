@@ -20,7 +20,7 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
   const needsPrice = !Number.isFinite(book.price) || book.price <= 0;
   if (needsCopy) return {
     ready: false, action: 'Confirmar ejemplar', arrival,
-    explanation: book.stock <= 0
+    explanation: book.stock <= 0 && !requiresManualQuote(book.source)
       ? 'No hay un ejemplar disponible confirmado. Escríbenos para buscarlo.'
       : 'Este ejemplar requiere verificar existencia, envío a México y fecha de llegada antes de cotizar.',
     shippingConfirmed,
