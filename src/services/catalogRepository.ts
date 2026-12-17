@@ -1,7 +1,7 @@
 import { applyPromotion, retailPrice, CHRISTMAS_ID } from './promotionPrice';
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
-import { matchesBook, normalizeSearch } from './catalogSearch';
+import { bookSearchText, catalogMatcher } from './catalogSearch';
 import { bookSource, bookSourcePriority } from './bookSource';
 
 // Firebase is the normal catalog source.  Mocks remain available only while
@@ -167,8 +167,7 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
 async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder, shelf: CatalogShelf): Promise<CatalogPage> {
   const liveSearch = Boolean(query.trim());
   const index = await getDirectory(refresh || liveSearch, liveSearch);
-  const normalized = normalizeSearch(query);
-  const terms = normalized.split(' ').filter(Boolean);
+  const relevance = catalogMatcher(query);
   const rank = (id: string) => {
     let n = selection | 0;
     for (let i = 0; i < id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
@@ -176,20 +175,34 @@ async function fetchPage(page: number, query: string, selection: number, refresh
     return (n ^ (n >>> 13)) >>> 0;
   };
   const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
-    .filter(([, entry]) => matchesShelf(entry, shelf) && terms.every(term => entry.text.includes(term)))
-    .sort(([idA, a], [idB, b]) => order === 'relevance'
-      ? (liveSearch && shelf === 'all' ? bookSourcePriority(a.source) - bookSourcePriority(b.source) : 0)
+    .filter(([, entry]) => matchesShelf(entry, shelf))
+    .map(([id, entry]) => [id, entry, relevance(entry)] as const)
+    .filter(([, , score]) => score > 0)
+    .sort(([idA, a, scoreA], [idB, b, scoreB]) => order === 'relevance'
+      ? (liveSearch ? scoreB - scoreA : 0)
+        || (liveSearch && shelf === 'all' ? bookSourcePriority(a.source) - bookSourcePriority(b.source) : 0)
         || (shelf === 'rare' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) || a.title.localeCompare(b.title, 'es') : 0)
         || (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
-        || Number(b.title === normalized) - Number(a.title === normalized)
         || (!liveSearch && selection ? rank(idA) - rank(idB) : 0) || idA.localeCompare(idB)
       : comparePrices(retailPrice(a), retailPrice(b), order) || idA.localeCompare(idB));
   if (shelf === 'rare' && order === 'relevance') {
-    const sources = ['abebooks', 'tobeiradeoza', 'patricksrarebooks'].map(id =>
-      matches.filter(([, entry]) => bookSource(entry.source).id === id));
+    // Represent each specialist source without allowing an off-topic title
+    // from another source to jump ahead of a better match.
+    const groups = new Map<number, typeof matches>();
+    for (const match of matches) {
+      const score = match[2];
+      const group = groups.get(score) ?? [];
+      group.push(match);
+      groups.set(score, group);
+    }
     const interleaved: typeof matches = [];
-    for (let offset = 0; interleaved.length < matches.length; offset++) {
-      for (const sourceBooks of sources) if (offset < sourceBooks.length) interleaved.push(sourceBooks[offset]);
+    for (const group of groups.values()) {
+      const sources = ['abebooks', 'tobeiradeoza', 'patricksrarebooks'].map(id =>
+        group.filter(([, entry]) => bookSource(entry.source).id === id));
+      const last = Math.max(...sources.map(entries=>entries.length));
+      for (let offset = 0; offset < last; offset++) {
+        for (const sourceBooks of sources) if (offset < sourceBooks.length) interleaved.push(sourceBooks[offset]);
+      }
     }
     matches.splice(0, matches.length, ...interleaved);
   }
@@ -226,9 +239,15 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
   const loading = (async () => {
     let result: CatalogPage;
     if (source === 'mock') {
-      const filtered = mockBooks.filter(book => matchesBook(book, query) && matchesShelf({ title: book.title, text: '', category: book.category, source: bookSource(book.source).id }, shelf));
-      if (order !== 'relevance') filtered.sort((a, b) => comparePrices(a.price, b.price, order) || a.id.localeCompare(b.id));
-      else if (query.trim() && shelf === 'all') filtered.sort((a, b) => bookSourcePriority(a.source) - bookSourcePriority(b.source));
+      const rank = catalogMatcher(query);
+      const filtered = mockBooks
+        .filter(book => matchesShelf({ title: book.title, text: '', category: book.category, source: bookSource(book.source).id }, shelf))
+        .map(book => ({book,score:rank({...book,text:bookSearchText(book)})}))
+        .filter(item => item.score > 0)
+        .sort((a,b) => order !== 'relevance'
+          ? comparePrices(a.book.price,b.book.price,order) || a.book.id.localeCompare(b.book.id)
+          : query.trim() ? b.score-a.score || bookSourcePriority(a.book.source)-bookSourcePriority(b.book.source) || a.book.id.localeCompare(b.book.id) : 0)
+        .map(item => item.book);
       const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / 20)));
       result = { books: filtered.slice((current - 1) * 20, current * 20), total: filtered.length,
         catalogTotal: mockBooks.length, page: current, pageSize: 20,

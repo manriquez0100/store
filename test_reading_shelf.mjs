@@ -25,11 +25,11 @@ const books = Object.freeze(Array.from({length:20},(_,i)=>Object.freeze({
   imageUrl: i > 0 ? 'ejemplo.jpg' : undefined, ...(i >= 3 && i < 8 ? sale : {}),
 })));
 const {picks,offers}=homeShelves(books,now);
-assert.equal(picks.length,8);
+assert.equal(picks.length,16);
 assert.equal(offers.length,4);
-assert.ok(picks.every(b=>b.imageUrl));
+assert.ok(picks.slice(0,-1).every(b=>b.imageUrl));
 assert.ok(offers.every(b=>pricing.supplierOfferDetails(b,now)));
-assert.equal(new Set([...picks,...offers].map(b=>b.id)).size,12);
+assert.equal(new Set([...picks,...offers].map(b=>b.id)).size,20);
 assert.equal(homeShelves(books,Date.parse(sale.retailOfferExpiresAt)).offers.length,0);
 assert.equal(homeShelves(books.slice(3,5),now).picks.length,1);
 assert.equal(homeShelves(books.slice(3,5),now).offers.length,1);

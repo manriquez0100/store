@@ -5,7 +5,8 @@ import ts from 'typescript';
 
 const promotions={};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./src/services/promotionPrice.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:promotions});
-const normalizeSearch = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const searchHelpers = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./src/services/catalogSearch.ts', import.meta.url), 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {exports:searchHelpers});
 const source = readFileSync(new URL('./src/services/catalogRepository.ts', import.meta.url), 'utf8')
   .replaceAll('import.meta.env', JSON.stringify({ VITE_FIREBASE_PROJECT_ID: 'test', VITE_CATALOG_SOURCE: 'firebase' }));
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -45,7 +46,7 @@ async function fetch(url, options) {
 function repository() {
   const exports = {};
   vm.runInNewContext(compiled, { exports, Date: ClockDate, URLSearchParams, AbortSignal, fetch, localStorage: storage,
-    require: name => name.includes('promotionPrice') ? promotions : name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : { normalizeSearch, matchesBook: () => true } });
+    require: name => name.includes('promotionPrice') ? promotions : name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : searchHelpers });
   return exports;
 }
 const sourceHelpers = {};
@@ -185,6 +186,27 @@ assert.equal(sourceHelpers.bookSource('https://libreriavalhalla.com/product/libr
 assert.equal(sourceHelpers.bookSourcePriority('valhalla'),7);
 console.log('Search store priority passed: both search flows, all pages, source aliases, price overrides and no extra reads.');
 
+const rankMatch = searchHelpers.catalogMatcher('PÁJARO ESPINO');
+assert.ok(rankMatch({title:'Pájaro espino'}) > rankMatch({title:'El pájaro espino, memorias'}));
+assert.ok(rankMatch({title:'El pájaro espino, memorias'}) > rankMatch({title:'Historia de Australia',text:'pajaro espino'}));
+assert.equal(searchHelpers.catalogMatcher('libro 4')({title:'Libro 44'}),0);
+assert.equal(searchHelpers.catalogMatcher('cuéll')({title:'Matemáticas',text:'Juan Antonio Cuéllar'})>0,true);
+assert.equal(searchHelpers.catalogMatcher('arte')({title:'Mártes'}),0);
+assert.equal(searchHelpers.catalogMatcher('O’Kearney')({title:'Poker Satellite Strategy',text:"Dara O'Kearney"})>0,true);
+assert.equal(searchHelpers.catalogMatcher('978-1-4028-9462-6')({title:'Otra obra',isbn:'9781402894626'}),590);
+
+const examples = [
+  {title:'el pajaro espino',text:'el pajaro espino colleen mccullough',source:'abebooks'},
+  {title:'el pajaro espino edicion ilustrada',text:'el pajaro espino edicion ilustrada',source:'amazon'},
+  {title:'relatos de australia',text:'relatos de australia el pajaro espino',source:'buscalibre'},
+  {title:'el pajaro espinocillo',text:'el pajaro espinocillo',source:'buscalibre'},
+].map(entry=>({...entry,category:'Libros'}));
+const prior = ids.slice(0,4).map(id=>buckets.a2[id]);
+ids.slice(0,4).forEach((id,i)=>{buckets.a2[id]=examples[i];});
+const ranked = await repo.getCatalogPage(1,'EL PÁJARO ESPINO');
+assert.deepEqual(Array.from(ranked.books,book=>book.id),[ids[0],'new-book',ids[1],ids[2],ids[3]]);
+ids.slice(0,4).forEach((id,i)=>{buckets.a2[id]=prior[i];});
+console.log('Search relevance passed: exact and phrase titles outrank source, then related indexed text and prefixes.');
 const varietyBefore=calls.length;
 const firstSelection=[],secondSelection=[];
 for(const page of [1,2,3])firstSelection.push(...Array.from((await repo.getCatalogPage(page,'',123456)).books,book=>book.id));

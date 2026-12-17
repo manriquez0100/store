@@ -45,12 +45,13 @@ html body,html[data-theme=dark] body {background:var(--paper);color:var(--ink);m
 .reader-bar,.reader-actions,.reader-links,.reader-actions>* , .reader-brand {
   display:flex;align-items:center;
 }
-.reader-bar {justify-content:space-between;min-height:82px;gap:22px}
+.reader-bar {justify-content:space-between;min-height:82px;gap:18px}
 .reader-brand {gap:13px;text-align:left;font:650 23px/.95 var(--reader-font);letter-spacing:-.048em}
 .reader-brand>span {padding-top:5px;white-space:nowrap}
 .reader-brand svg {color:var(--reader-green);width:51px;flex-shrink:0}
 .reader-links,.reader-actions {gap:clamp(22px,2.4vw,42px);font:650 14px/1.35 Manrope,Arial,sans-serif}
 .reader-links a {padding-block:14px}
+.reader-links a[aria-current=page] {text-decoration:underline;text-underline-offset:5px}
 .reader-links a:hover,.reader-back:hover {text-decoration:underline;text-underline-offset:6px}
 .reader-actions {gap:14px}
 .reader-actions>* {justify-content:center;gap:8px;min-height:42px;min-width:42px;flex:none}
@@ -307,7 +308,7 @@ html[data-theme=dark] .search-journey .book-card-info .card-price>strong {color:
   .reader-bar {display:grid;grid-template-columns:1fr auto;gap:0 8px;padding-top:8px}
   .reader-links {grid-column:1/-1;grid-row:2;justify-content:space-around;gap:12px}
   .reader-links a,.reader-links>a:last-child {display:block;padding:10px 0;font-size:13px}
-  .reader-compact .reader-links {display:none}
+  .reader-compact:not(.reader-world) .reader-links {display:none}
   .reader-compact .reader-bar {padding-top:0}
   .reader-compact .reader-layout {flex-direction:column;align-items:stretch}
   .reader-compact .reader-back {align-self:flex-start}
@@ -443,4 +444,42 @@ html[data-theme=dark] .search-journey .book-card-info .card-price>strong {color:
   .search-journey .cart-heading h1 {margin:12px 0}
   .search-journey .cart-line-info small {font-size:12px}
   .search-journey .cart-line-subtotal {font-size:13px}
+}
+
+/* Fit more covers without reducing touch targets or hiding purchase conditions. */
+.search-journey .book-grid.catalog-density {grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 14px}
+.search-journey .catalog-density .book-card:not(:only-child) .book-cover {height:clamp(150px,15vw,215px)}
+.search-journey .catalog-density .book-card:not(:only-child) .book-photo {padding:12px}
+.search-journey .catalog-density .book-card:not(:only-child) .book-card-info {padding:12px}
+.search-journey .catalog-density .book-card:not(:only-child) .book-card-info h3 {font-size:clamp(17px,1.45vw,21px);overflow-wrap:anywhere}
+.search-journey .catalog-density .book-card:not(:only-child) .book-card-info>p {margin:0 0 4px}
+.search-journey .catalog-density .book-card:not(:only-child) .card-delivery {margin-top:5px}
+.search-journey .catalog-density .book-card:not(:only-child) .book-card-info .card-price {padding-top:6px;margin-bottom:8px}
+.search-journey .catalog-density .book-card:not(:only-child) .product-add {font-size:12px}
+.catalog-result-count {font-size:13px;color:var(--muted);margin:0 0 12px}
+.world-search-entry {max-width:780px;margin:28px auto;padding:clamp(18px,4vw,32px)}
+.world-search-entry h1 {font:560 clamp(32px,5vw,52px)/1.1 var(--reader-font);margin:8px 0 12px}
+.world-entry-form {display:grid;gap:8px;margin:18px 0}
+.world-entry-form input,.world-entry-form button {min-height:44px;border:1px solid var(--rule);border-radius:7px;padding:8px 12px;font:inherit}
+.world-entry-form input {background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box}
+.world-entry-form button {justify-self:start;background:var(--reader-button);color:var(--reader-on-button);cursor:pointer}
+.world-entry-form button:disabled {opacity:.65;cursor:default}
+@media(min-width:1330px) {
+  .search-journey .book-grid.catalog-density {grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(max-width:1100px) {
+  .reader-links {gap:12px}
+  .search-journey .book-grid.catalog-density {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:840px) {
+  .reader-links {flex-wrap:wrap;column-gap:12px;row-gap:0}
+  .search-journey .book-grid.catalog-density {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:600px) {
+  .reader-links {justify-content:center;column-gap:15px}
+  .reader-links a {padding-block:7px}
+  .search-journey .book-grid.catalog-density {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 9px}
+  .search-journey .catalog-density .book-card:not(:only-child) .book-cover {height:clamp(135px,40vw,205px)}
+  .search-journey .catalog-density .book-card:not(:only-child) .book-card-info {padding:10px}
+  .world-search-entry {margin:16px}
 }

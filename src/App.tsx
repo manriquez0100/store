@@ -28,6 +28,8 @@ import { SiteFooter } from './SiteFooter';
 import { trackCatalogEvent } from './services/catalogAnalytics';
 import {trackStoreAction,trackStorePage} from './services/storeActivity';
 import {WorldSearchStatus} from './WorldSearchStatus';
+import {WorldSearchPage} from './WorldSearchPage';
+import {bookSearchText,catalogMatcher} from './services/catalogSearch';
 import {queueWorldSearch,readSearchAccess,readSavedWorldSearch} from './services/worldSearch';
 import type {QueuedSearch} from './services/worldSearch';
 import {HomeOffers} from './HomeOffers';
@@ -166,14 +168,18 @@ function App() {
   const [worldBusy,setWorldBusy]=useState(false),[worldError,setWorldError]=useState('');
   const [privateSearch,setPrivateSearch]=useState(location.pathname==='/mi-busqueda/');
   const [fullCatalog,setFullCatalog]=useState(location.hash==='#catalogo');
+  const [worldPage,setWorldPage]=useState(location.pathname==='/' && location.hash==='#busqueda-mundial');
+  const [worldEntryQuery,setWorldEntryQuery]=useState(initialQuery);
+  const draftQuery=useRef(initialQuery);
   const returnToCatalog = useRef(false);
   const [verifiedResults,setVerifiedResults]=useState<{id:string;books:Book[]}>();
-  const [trackingBooks,setTrackingBooks]=useState<Book[]>([]);
+  const [trackingBooks,setTrackingBooks]=useState<{requestId:string;books:Book[]}>();
   const searchIntent=useRef<{query:string;handled:boolean}|null>(null);
   const [mpBooks, setMpBooks] = useState<Book[] | null>(() => new URLSearchParams(location.search).has('pedido') ? [] : null);
   const [christmasPage,setChristmasPage]=useState(location.pathname==='/ofertas-navidenas/');
   const [rarePage,setRarePage]=useState(location.pathname==='/libros-raros/');
   const returnToRare=useRef(false);
+  const returnToPrivate=useRef<string|null>(null);
   const [cartOpen, setCartOpen] = useState(location.hash === '#/carrito');
   const [ticketBooks, setTicketBooks] = useState<Book[] | null>(null);
   const [checking, setChecking] = useState(false);
@@ -196,6 +202,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [total, setTotal] = useState(0);
+  const [catalogTotal, setCatalogTotal] = useState(0);
   const [detailBook, setDetailBook] = useState<Book | null>(readStaticBook);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [shareFeedback, setShareFeedback] = useState<{ query: string; copied: boolean } | null>(null);
@@ -214,6 +221,9 @@ function App() {
       setRarePage(location.pathname === '/libros-raros/');
       setPrivateSearch(location.pathname === '/mi-busqueda/');
       setFullCatalog(location.hash === '#catalogo');
+      const isWorld = location.pathname === '/' && location.hash === '#busqueda-mundial';
+      setWorldPage(isWorld);
+      if (isWorld) setWorldEntryQuery(draftQuery.current || readCatalogQuery(location.search));
       if (['#ofertas','#nuestra-historia'].includes(location.hash)) {
         requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
       }
@@ -230,6 +240,7 @@ function App() {
           setWorldRequest(null);
           setWorldError('');
           setWorldBusy(false);
+          draftQuery.current=next;
           setQuery(next);
           setAppliedQuery(next);
           setPage(1);
@@ -247,7 +258,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (selectedId || cartOpen || christmasPage || rarePage || privateSearch) return;
+    if (selectedId || cartOpen || christmasPage || rarePage || privateSearch || worldPage) return;
     if (activeRequest) {
       setLoading(false);
       setError('');
@@ -261,7 +272,7 @@ function App() {
     getCatalogPage(page, appliedQuery, selectionVersion, force, catalogOrder, searching ? 'all' : shelf).then(result => {
       if (cancelled) return;
       if(appliedQuery.trim())trackStoreAction(result.total?'search_results':'search_empty',{resultCount:result.total,count:result.books.length});
-      setBooks(result.books);setTotal(result.total);
+      setBooks(result.books);setTotal(result.total);setCatalogTotal(result.catalogTotal);
       const intent=searchIntent.current;
       if(appliedQuery.trim()&&intent?.query===appliedQuery&&!intent.handled){
         intent.handled=true;
@@ -275,7 +286,7 @@ function App() {
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, catalogOrder, shelf, cartOpen, christmasPage, rarePage, privateSearch, activeRequest]);
+  }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, catalogOrder, shelf, cartOpen, christmasPage, rarePage, privateSearch, activeRequest, worldPage]);
 
   useEffect(() => {
     checkoutEpoch.current++;
@@ -321,17 +332,24 @@ function App() {
   useEffect(()=>{if(trackStorePage()&&cartOpen)trackStoreAction('cart_view',{count:cart.length});},[selectedId,cartOpen,christmasPage,appliedQuery]);
   const totalPages = activeRequest ? 1 : Math.ceil(total / BOOKS_PER_PAGE);
   const currentPage = Math.min(page, Math.max(totalPages, 1));
-  const pageBooks = activeRequest
-    ? (verifiedResults?.id === activeRequest.requestId ? [...verifiedResults.books] : []).sort((a,b) =>
-        order==='price-asc' ? a.price-b.price : order==='price-desc' ? b.price-a.price : bookSourcePriority(a.source)-bookSourcePriority(b.source))
-    : books;
+  const pageBooks = useMemo(() => {
+    if (!activeRequest) return books;
+    if (verifiedResults?.id !== activeRequest.requestId) return [];
+    const rank = catalogMatcher(appliedQuery);
+    return verifiedResults.books.map(book=>({book,score:rank({...book,text:bookSearchText(book)})})).sort((a,b)=>
+      (order==='price-asc' ? a.book.price-b.book.price : order==='price-desc' ? b.book.price-a.book.price :
+        b.score-a.score || bookSourcePriority(a.book.source)-bookSourcePriority(b.book.source))
+      || a.book.id.localeCompare(b.book.id)).map(item=>item.book);
+  }, [activeRequest,verifiedResults,appliedQuery,books,order]);
   const openBook = (id: string) => {
+    if(privateSearch) returnToPrivate.current=location.pathname+location.hash;
     if(rarePage)returnToRare.current=true;
     if (fullCatalog) returnToCatalog.current = true;
     navigateStore(bookPath(id));
     scrollTo({ top: 0, behavior: 'instant' });
   };
   const openCart = () => {
+    if(privateSearch) returnToPrivate.current=location.pathname+location.hash;
     if (rarePage) returnToRare.current = true;
     if (fullCatalog) returnToCatalog.current = true;
     navigateStore('/#/carrito');
@@ -340,12 +358,13 @@ function App() {
   const addToCart = (book: Book) => { trackStoreAction('cart_add',{bookId:book.id,bookTitle:book.title}); setCartNotice('Ejemplar agregado a tu carrito.'); setCart(previous => addCartBook(previous, applyPromotion(book))); setCartProblems({}); openCart(); };
   const changeCartQuantity = (id:string, delta:number) => { setCart(previous=>previous.map(book=>book.id===id?{...book,quantity:Math.max(1,Math.min(20,(book.quantity||1)+delta))}:book)); setCheckoutError(''); };
   const removeFromCart = (id: string) => { trackStoreAction('cart_remove',{bookId:id,bookTitle:cart.find(book=>book.id===id)?.title}); setCart(previous => previous.filter(book => book.id !== id)); setCheckoutError(''); setCartProblems(previous => { const next = { ...previous }; delete next[id]; return next; }); };
-  const goHome = () => { returnToRare.current = false; navigateStore('/'); setSelectedId(null); setCartOpen(false); setQuery(''); setAppliedQuery(''); setShelf('all'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
-  const beginSearch = (value: string) => { setQuery(value); };
+  const goHome = () => { returnToPrivate.current=null; returnToRare.current = false; navigateStore('/'); setSelectedId(null); setCartOpen(false); draftQuery.current=''; setQuery(''); setAppliedQuery(''); setShelf('all'); setSelectionVersion(selectionSeed()); setPage(1); scrollTo({ top: 0, behavior: 'instant' }); };
+  const beginSearch = (value: string) => { draftQuery.current=value; setQuery(value); };
   const applyCatalogSearch = (value: string) => {
     const next = normalizeCatalogQuery(value);
     const path = catalogSearchPath(next);
     if (path !== location.pathname + location.search + location.hash) navigateStore(path);
+    draftQuery.current=next;
     setQuery(next);
     setAppliedQuery(next);
     setPage(1);
@@ -353,6 +372,7 @@ function App() {
   };
   const submitSearch = () => {
     returnToRare.current = false;
+    returnToPrivate.current=null;
     const searched=normalizeCatalogQuery(query);
     if(searched){trackCatalogEvent({kind:'search',query:searched,origin:'catalog'});trackStoreAction('catalog_search',{query:searched});}
     searchIntent.current={query:searched,handled:false};setWorldError('');
@@ -373,7 +393,9 @@ function App() {
     }
   };
   const backToResults = () => {
-    navigateStore(returnToRare.current ? '/libros-raros/' : returnToCatalog.current ? '/#catalogo' : catalogSearchPath(appliedQuery));
+    const path=returnToPrivate.current ?? (returnToRare.current ? '/libros-raros/' : returnToCatalog.current ? '/#catalogo' : catalogSearchPath(appliedQuery));
+    returnToPrivate.current=null;
+    navigateStore(path);
     returnToRare.current=false;
     scrollTo({ top: 0, behavior: 'instant' });
   };
@@ -401,18 +423,17 @@ function App() {
   const selectShelf = (next: CatalogShelf) => {
     trackStoreAction('shelf_change');setShelf(next); setPage(1);
   };
-  const home = !privateSearch && !selectedId && !cartOpen && !christmasPage && !rarePage && !searching && !fullCatalog;
+  const home = !worldPage && !privateSearch && !selectedId && !cartOpen && !christmasPage && !rarePage && !searching && !fullCatalog;
   const selection = useMemo(()=>homeShelves(home ? books : []),[home,books]);
-  const header=<StoreHeader home={home} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.reduce((n,book)=>n+(book.quantity||1),0)} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/>;
+  const header=<StoreHeader home={home} worldSearch={worldPage} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onWorldSearch={()=>{navigateStore('/#busqueda-mundial');scrollTo({top:0,behavior:'instant'});}} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.reduce((n,book)=>n+(book.quantity||1),0)} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/>;
   const pagination = !home && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next=>{
     trackStoreAction('pagination',{count:next}); setPage(next); scrollToCatalog();
   }}/>;
   const renderCard=(book:Book)=><BookCard key={book.id} book={book} onOpen={openBook} onAdd={addToCart} inCart={cart.some(item=>item.id===book.id)}/>;
-  if(privateSearch){const access=readSearchAccess();return <main className="store-page search-journey">{header}{access?<><WorldSearchStatus access={access} onBooks={setTrackingBooks}/><div className="book-grid private-search-books">{trackingBooks.map(renderCard)}</div></>:<section className="world-status"><h1>Revisa tu enlace de seguimiento</h1><p>Abre el enlace privado completo que recibiste al registrar la búsqueda.</p></section>}<SiteFooter onAffiliates={()=>setAffiliateOpen(true)}/>{affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}</main>;}
+  if(privateSearch){const access=readSearchAccess();return <main className="store-page search-journey">{header}{access?<><WorldSearchStatus key={access.requestId} access={access} onBooks={(incoming,title)=>{const rank=catalogMatcher(title);const books=incoming.map(book=>({book,score:rank({...book,text:bookSearchText(book)})})).sort((a,b)=>b.score-a.score||bookSourcePriority(a.book.source)-bookSourcePriority(b.book.source)||a.book.id.localeCompare(b.book.id)).map(item=>item.book);setTrackingBooks({requestId:access.requestId,books});}}/><div className="book-grid private-search-books catalog-density">{trackingBooks?.requestId===access.requestId&&trackingBooks.books.map(renderCard)}</div></>:<section className="world-status"><h1>Revisa tu enlace de seguimiento</h1><p>Abre el enlace privado completo que recibiste al registrar la búsqueda.</p></section>}<SiteFooter onAffiliates={()=>setAffiliateOpen(true)}/>{affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}</main>;}
   return <main className={`store-page search-journey ${searching?'is-searching':''}`}>
     {header}
-    {cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onQuantity={changeCartQuantity} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:rarePage?<RareBooks renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
-      {home&&<><CustomerStories/><OurStory/><RareBooksInvitation/><Journey track={()=>setTrackingOpen(true)}/></>}
+    {worldPage?<WorldSearchPage initialQuery={worldEntryQuery}/>:cartOpen?<CartPage onMercadoPago={()=>openMercadoPago(cart)} books={cart} onRemove={removeFromCart} onQuantity={changeCartQuantity} onBrowse={backToResults} onOpen={openBook} onCheckout={()=>checkout(cart)} checking={checking} error={checkoutError} problems={cartProblems} storageWarning={storageWarning}/>:christmasPage?<ChristmasOffers renderBook={renderCard}/>:rarePage?<RareBooks renderBook={renderCard}/>:selectedId?selectedBook?<BookDetail key={selectedBook.id} book={selectedBook} onMercadoPago={()=>openMercadoPago([selectedBook])} onAdd={addToCart} onBuy={()=>checkout([selectedBook])} checking={checking} checkoutError={checkoutError} onOpen={openBook} catalogBooks={books} cart={cart}/>:<section className="detail-state"><p role="status">{error||'Buscando la ficha del libro…'}</p><button onClick={backToResults}>Volver al catálogo</button></section>:<>
       <section className="catalog journey-catalog" id="catalogo" aria-label="Resultados del catálogo" tabIndex={-1} aria-busy={pendingSearch}>
         <div className="catalog-top" id="catalog-results">
           {home ? <h2>Hallazgos para ti</h2> : <h1>{searching ? (activeRequest || worldBusy || worldError ? 'Tu búsqueda mundial' : 'Resultados de tu búsqueda') : 'Todo el catálogo'}</h1>}
@@ -422,6 +443,9 @@ function App() {
             </div>}
         </div>
         {searching&&shareFeedback?.query===appliedQuery&&<p role="status">{shareFeedback.copied?'Enlace copiado.':'Puedes compartir la dirección de esta página.'}</p>}
+        {!pendingSearch && !error && !activeRequest && !worldBusy && !worldError && (home && catalogTotal > 0
+          ? <p className="catalog-result-count">{catalogTotal.toLocaleString('es-MX')} fichas en el catálogo <span>· Esta es una selección</span></p>
+          : searching && total > 0 ? <p className="catalog-result-count" role="status">{total.toLocaleString('es-MX')} {total===1?'coincidencia':'coincidencias'} para «{appliedQuery}»</p> : null)}
         {!home && !error && pageBooks.length>1 && <OrderControls value={order} onChange={value=>{trackStoreAction('sort_change',{sort:value});setOrder(value);setPage(1);}}/>}
         {pendingSearch&&<CatalogLoading/>}
         {error&&<div role="alert" className="catalog-retry">
@@ -434,12 +458,12 @@ function App() {
         {!pendingSearch&&!error&&<>
           {!pageBooks.length && !activeRequest && !worldBusy && !worldError && <p role="status">{searching ? 'Sin coincidencias en el catálogo. Pulsa «Buscar mi libro» para buscar en librerías del mundo.' : 'Por ahora no hay libros en este estante. Explora otra selección.'}</p>}
           {pagination}
-          <div className="book-grid">{(home ? selection.picks : pageBooks).map(renderCard)}</div>
+          <div className="book-grid catalog-density">{(home ? selection.picks : pageBooks).map(renderCard)}</div>
           {pagination}
           {home && <a className="reader-catalog-link" href="/#catalogo">Explorar todo el catálogo →</a>}
         </>}
       </section>
-      {home && <HomeOffers books={selection.offers} renderBook={renderCard}/>}
+      {home && <><HomeOffers books={selection.offers} renderBook={renderCard}/><RareBooksInvitation/><CustomerStories/><OurStory/><Journey track={()=>setTrackingOpen(true)}/></>}
 
       <AffiliateInvitation onOpen={()=>setAffiliateOpen(true)}/>
       <section className="order-tracking-invite"><div><h2>¿Ya esperas la llegada de tu libro?</h2><p>Consulta su avance con tu nombre, título o folio.</p></div><button data-analytics="order_tracking_open" onClick={()=>setTrackingOpen(true)}>Consultar avance de mi pedido →</button></section>

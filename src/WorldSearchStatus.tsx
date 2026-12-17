@@ -5,7 +5,7 @@ import type {QueuedSearch,SearchAccess,WorldSearch} from './services/worldSearch
 import type {Book} from './types';
 import {enableSearchPush} from './services/searchPush';
 const labels={pendiente:'Solicitud guardada',iniciando:'Preparando búsqueda',en_proceso:'Buscando en librerías del mundo',terminado:'Búsqueda concluida',revision:'Sin ejemplares confirmados',error:'Requiere atención',cancelado:'Solicitud cancelada'};
-export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;initial?:QueuedSearch|null;onBooks?:(books:Book[])=>void}){
+export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;initial?:QueuedSearch|null;onBooks?:(books:Book[],query:string)=>void}){
   const [row,setRow]=useState<WorldSearch|null>(initial||null),[error,setError]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[saving,setSaving]=useState(false),[copied,setCopied]=useState(false),[pushBusy,setPushBusy]=useState(false),[pushEnabled,setPushEnabled]=useState(false);
   const bookCallback=useRef(onBooks);bookCallback.current=onBooks;const shown=useRef<string|null>(null);
   useEffect(()=>{setRow(initial||null);shown.current=null;setError('');},[access.requestId]);
@@ -16,7 +16,7 @@ export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;
       try{
         const next=await worldSearchStatus(access);if(!live)return;setRow(next);setError('');
         const ids=next.resultIds||[],key=ids.join(',');
-        if(key!==shown.current){const {books}=ids.length?await worldSearchResults(access):{books:[]};if(!live)return;shown.current=key;bookCallback.current?.(books);}
+        if(key!==shown.current){const {books}=ids.length?await worldSearchResults(access):{books:[]};if(!live)return;shown.current=key;bookCallback.current?.(books,next.query);}
         if(['pendiente','iniciando','en_proceso','revision'].includes(next.status))timer=setTimeout(poll,next.status==='en_proceso'?8000:30000);
       }catch(cause){if(live){setError((cause as Error).message);timer=setTimeout(poll,30000);}}
     }

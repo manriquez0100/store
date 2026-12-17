@@ -77,20 +77,20 @@ function StoreServices({onTracking}: {onTracking: () => void}) {
 }
 
 type HeaderProps = {
-  home: boolean; query: string; onChange: (value: string) => void; onSearch: () => void;
-  onHome: () => void; onBack?: () => void; cartCount: number; onCart: () => void; onTracking: () => void;
+  home: boolean; worldSearch?: boolean; query: string; onChange: (value: string) => void; onSearch: () => void;
+  onHome: () => void; onWorldSearch: () => void; onBack?: () => void; cartCount: number; onCart: () => void; onTracking: () => void;
 };
 
-export function StoreHeader({home,query,onChange,onSearch,onHome,onBack,cartCount,onCart,onTracking}: HeaderProps) {
+export function StoreHeader({home,worldSearch,query,onChange,onSearch,onHome,onWorldSearch,onBack,cartCount,onCart,onTracking}: HeaderProps) {
   const input = useRef<HTMLInputElement>(null);
   return <>
-    <header className={`reader-header ${home ? 'reader-home' : 'reader-compact'}`}>
+    <header className={`reader-header ${home ? 'reader-home' : worldSearch ? 'reader-compact reader-world' : 'reader-compact'}`}>
       <div className="reader-bar">
         <button className="reader-brand" type="button" onClick={onHome} aria-label="Los libros de la buena memoria, ir al inicio">
           <BookMark/><span>Los libros de<br/>la buena memoria</span>
         </button>
         <nav className="reader-links" aria-label="Explorar la librería">
-          <a href="/#catalogo">Catálogo</a><a href="/libros-raros/">Libros con historia</a><a href="/#ofertas">Ofertas</a><a href="/#nuestra-historia">Nuestra historia</a>
+          <a href="/#catalogo">Catálogo</a><a href="/#busqueda-mundial" onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();onWorldSearch();}} aria-current={worldSearch ? 'page' : undefined}>Búsqueda en todo el mundo</a><a href="/libros-raros/">Libros con historia</a><a href="/#ofertas">Ofertas</a><a href="/#nuestra-historia">Nuestra historia</a>
         </nav>
         <nav className="reader-actions" aria-label="Atención y compras">
           <a href={helpLink} target="_blank" rel="noreferrer" aria-label="Hablemos por WhatsApp"><WhatsAppIcon/><span>WhatsApp</span></a>
@@ -100,7 +100,7 @@ export function StoreHeader({home,query,onChange,onSearch,onHome,onBack,cartCoun
           </button>
         </nav>
       </div>
-      <div className="reader-cover">
+      {!worldSearch && <div className="reader-cover">
         <div className="reader-layout">
           {home && <>
             <div className="reader-heading">
@@ -127,7 +127,7 @@ export function StoreHeader({home,query,onChange,onSearch,onHome,onBack,cartCoun
           {home && <p className="reader-search-help">La búsqueda es gratis y sin compromiso. Si no está en el catálogo, lo buscamos en otras librerías y te damos un enlace para seguir el avance.</p>}
           {home && <SearchStats/>}
         </div>
-      </div>
+      </div>}
     </header>
     {home && <StoreServices onTracking={onTracking}/>}
   </>;
