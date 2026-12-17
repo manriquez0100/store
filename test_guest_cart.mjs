@@ -44,6 +44,9 @@ assert.equal(readiness.purchaseReadiness(mundo).action,'Confirmar envío y fecha
 assert.equal(readiness.purchaseReadiness(mundo).ready,false);
 const unquoted=await checkout.refreshCheckoutBooks([mundo],async()=>mundo);
 assert.match(unquoted.problems[mundo.id],/costo de envío, la fecha de llegada/);
+const legacyBuscaLibre={...a,id:'buscalibre-book',source:'buscalibre',price:539,priceIncludesShipping:undefined};
+const confirmedBuscaLibre=await checkout.refreshCheckoutBooks([legacyBuscaLibre],async()=>legacyBuscaLibre);
+assert.equal(Object.keys(confirmedBuscaLibre.problems).length,0,'BuscaLibre shipping is included in its calculated sale price');
 const unavailable = await checkout.refreshCheckoutBooks(selection, async id => {
   if (id === 'a') throw Error('404');
   return { ...b, stock: 0 };

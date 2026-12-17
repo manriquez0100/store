@@ -19,6 +19,12 @@ export function requiresManualQuote(source?:string):boolean{
   return ['abebooks','tobeiradeoza','patricksrarebooks'].includes(bookSource(source).id);
 }
 
+// BuscaLibre sale prices already include the store's shipping allowance in the markup.
+// Older records predate the explicit Firestore flag, so source is the authority here.
+export function shippingIncludedInPrice(source?:string, flag?:boolean):boolean{
+  return bookSource(source).id==='buscalibre'||flag===true;
+}
+
 // Andanzas and unknown sources follow the stores prioritized by the librería.
 const searchSources = ['buscalibre', 'amazon', 'mercadolibre', 'abebooks', 'gandhi', 'tobeiradeoza', 'libreroenandanzas', 'valhalla'];
 export function bookSourcePriority(value?: string): number {

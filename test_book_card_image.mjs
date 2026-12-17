@@ -36,6 +36,10 @@ texts = [];
 await createBookCardImage({ ...book, priceIncludesShipping: false, description: 'Descripción no disponible.' });
 assert.ok(texts.some(line => line.text === 'REFERENCIA ESTIMADA · MXN'));
 assert.ok(!texts.some(line => line.text === 'SOBRE ESTE LIBRO'));
+texts=[];
+await createBookCardImage({...book,source:'buscalibre',price:539,priceIncludesShipping:undefined});
+assert.ok(texts.some(line=>line.text==='PRECIO · MXN'));
+assert.ok(!texts.some(line=>line.text==='Confirma disponibilidad y precio total con envío antes de pagar.'));
 assert.ok(Math.max(...texts.map(line => line.y)) < canvas.height / 3);
 console.log('Book card PNG checks passed: cover fallback, exact price, arrival, concise optional summary and pending shipping.');
 

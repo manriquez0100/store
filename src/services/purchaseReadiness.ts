@@ -1,5 +1,5 @@
 import type { Book } from '../types';
-import { requiresManualQuote } from './bookSource';
+import { requiresManualQuote, shippingIncludedInPrice } from './bookSource';
 import { deliveryEstimate } from './delivery';
 import { formatMoney } from './money';
 
@@ -14,7 +14,8 @@ export type PurchaseReadiness = {
 export function purchaseReadiness(book: Book): PurchaseReadiness {
   const arrival = deliveryEstimate(book.delivery, book.deliveryBaseDate);
   const needsDate = !/^(?:Del |En \d|El \d)/i.test(arrival);
-  const needsShipping = book.priceIncludesShipping !== true;
+  const shippingConfirmed = shippingIncludedInPrice(book.source, book.priceIncludesShipping);
+  const needsShipping = !shippingConfirmed;
   const needsCopy = book.stock <= 0 || requiresManualQuote(book.source);
   const needsPrice = !Number.isFinite(book.price) || book.price <= 0;
   if (needsCopy) return {
@@ -22,7 +23,7 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
     explanation: book.stock <= 0
       ? 'No hay un ejemplar disponible confirmado. Escríbenos para buscarlo.'
       : 'Este ejemplar requiere verificar existencia, envío a México y fecha de llegada antes de cotizar.',
-    shippingConfirmed: book.priceIncludesShipping === true,
+    shippingConfirmed,
   };
   if (needsShipping || needsDate || needsPrice) {
     const action = needsShipping && needsDate ? 'Confirmar envío y fecha'
@@ -33,7 +34,7 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
       explanation: needsShipping || needsPrice
         ? `Falta confirmar ${pending}. El precio mostrado es una referencia; todavía no es el total a pagar.`
         : `Falta confirmar ${pending}. El envío ya está incluido en el precio publicado; la compra se habilitará cuando tengamos una fecha estimada.`,
-      shippingConfirmed: book.priceIncludesShipping === true,
+      shippingConfirmed,
     };
   }
   return {

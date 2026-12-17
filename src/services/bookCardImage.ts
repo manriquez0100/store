@@ -2,7 +2,7 @@ import { formatMoney } from './money';
 import type { Book } from '../types';
 import { estimatedArrival, WHATSAPP_NUMBER } from './paymentInstructions';
 import { loadCover, wrap } from './ticketImage';
-import { bookSource, requiresManualQuote } from './bookSource';
+import { bookSource, requiresManualQuote, shippingIncludedInPrice } from './bookSource';
 import { applyPromotion, supplierOfferDetails, supplierOfferDeadline, promotionDetails } from './promotionPrice';
 
 export function shortSummary(description?: string): string {
@@ -54,7 +54,7 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   const price = Number.isFinite(book.price) && book.price > 0
     ? formatMoney(book.price)
     : 'Consultar precio';
-  y += text(book.priceIncludesShipping === false || requiresManualQuote(book.source) ? 'REFERENCIA ESTIMADA · MXN' : 'PRECIO · MXN', y, '10px Arial', '#465b3d', 15) + 5;
+  y += text(!shippingIncludedInPrice(book.source,book.priceIncludesShipping) || requiresManualQuote(book.source) ? 'REFERENCIA ESTIMADA · MXN' : 'PRECIO · MXN', y, '10px Arial', '#465b3d', 15) + 5;
   if (seasonal || supplier) {
     y += text(seasonal ? `OFERTA NAVIDEÑA · ${seasonal.percent}% de descuento` : `${supplier!.percent||'<1'}% DE DESCUENTO`, y, 'bold 14px Arial', '#b42332', 20) + 6;
     const reference = seasonal ? book.regularPrice! : supplier!.reference;
@@ -75,7 +75,7 @@ export async function createBookCardImage(book: Book): Promise<{ blob: Blob; mis
   }
   box(inset, y, contentWidth, 1, '#c5cead'); y += 17;
   y += text(`Escríbenos por WhatsApp: +${WHATSAPP_NUMBER}`, y, 'bold 12px Arial', '#344c2a', 17) + 7;
-  y += text(book.priceIncludesShipping === false || requiresManualQuote(book.source) ? 'Confirma disponibilidad y precio total con envío antes de pagar.' : 'Confirma disponibilidad y entrega con la librería.', y, '10px Arial', '#465b3d', 15) + 25;
+  y += text(!shippingIncludedInPrice(book.source,book.priceIncludesShipping) || requiresManualQuote(book.source) ? 'Confirma disponibilidad y precio total con envío antes de pagar.' : 'Confirma disponibilidad y entrega con la librería.', y, '10px Arial', '#465b3d', 15) + 25;
   const scale = Math.min(3, 16000 / y, Math.sqrt(12_000_000 / (width * y)));
   canvas.width = Math.ceil(width * scale); canvas.height = Math.ceil(y * scale);
   context.scale(scale, scale); context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high'; context.fillStyle = '#fcf8eb'; context.fillRect(0, 0, width, y);
