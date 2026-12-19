@@ -2,7 +2,7 @@ import type {Book} from '../types';
 import {identity} from './deepSearch';
 import {trackCatalogEvent} from './catalogAnalytics';
 import {trackStoreAction} from './storeActivity';
-export type WorldSearch={requestId:string;query:string;status:'pendiente'|'iniciando'|'en_proceso'|'terminado'|'revision'|'error'|'cancelado';progress:number;message?:string;resultIds:string[];outcome?:'found'|'not_found'|'review';contactRegistered?:boolean;notificationStatus?:string};
+export type WorldSearch={requestId:string;query:string;status:'pendiente'|'iniciando'|'en_proceso'|'terminado'|'revision'|'error'|'cancelado';progress:number;queueAhead?:number|null;message?:string;resultIds:string[];outcome?:'found'|'not_found'|'review';contactRegistered?:boolean;notificationStatus?:string};
 export type SearchAccess={requestId:string;token:string};
 export type QueuedSearch=WorldSearch&SearchAccess;
 const savedKey=(query:string)=>'world-search-access:'+query.trim().replace(/\s+/g,' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
