@@ -41,7 +41,7 @@ export function WorldSearchList({current,currentRow}:{current?:SearchAccess;curr
       if(live){setFailed(errors);setLoading(false);}
     }
     void refresh();
-    const timer=setInterval(()=>void refresh(true),10*60*1000);
+    const timer=setInterval(()=>void refresh(true),60*1000);
     const onVisible=()=>{if(document.visibilityState==='visible')void refresh(true);};
     document.addEventListener('visibilitychange',onVisible);
     return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};
@@ -69,6 +69,6 @@ export function WorldSearchList({current,currentRow}:{current?:SearchAccess;curr
       const progress=Math.min(100,Math.max(0,row?.progress||0));
       return <li key={item.requestId} className={item.requestId===current?.requestId?'is-current':''}><div className="world-search-list-row"><div><strong>{item.query}</strong><small>{row?labels[row.status]:failed.includes(item.requestId)?'No pudimos actualizarla':'Consultando avance…'}</small></div><span>{row?`${progress}%`:'—'}</span></div><progress max="100" value={progress} aria-label={`Avance de ${item.query}`}/><a href={searchTrackingLink(item)} aria-current={item.requestId===current?.requestId?'page':undefined}>Ver esta búsqueda ↗</a></li>;
     })}</ol>:<p>Aún no hay búsquedas guardadas en este navegador. Cuando solicites una, aparecerá aquí.</p>}
-    <p className="world-search-list-privacy">Las otras solicitudes activas se actualizan cada 10 minutos mientras esta página está abierta; también puedes pulsar «Actualizar avances». Esta lista se guarda solo en este navegador. Para verla en otro dispositivo, abre el enlace privado de cada búsqueda.</p>
+    <p className="world-search-list-privacy">Las otras solicitudes activas se actualizan cada minuto mientras esta página está abierta; también puedes pulsar «Actualizar avances». Esta lista se guarda solo en este navegador. Para verla en otro dispositivo, abre el enlace privado de cada búsqueda.</p>
   </section>;
 }
