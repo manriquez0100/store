@@ -36,7 +36,14 @@ function SearchStats() {
     async function update() {
       if (document.hidden) return;
       const next = await getStorefrontStats().catch(() => undefined);
-      if (live) setStats(next);
+      if (!live || !next) return;
+      setStats(previous => ({
+        titlesFound: next.titlesFound ?? previous?.titlesFound ?? null,
+        booksReviewed: next.booksReviewed ?? previous?.booksReviewed ?? null,
+        sellersConsulted: next.sellersConsulted ?? previous?.sellersConsulted ?? null,
+        availableTitles: next.availableTitles ?? previous?.availableTitles ?? null,
+        booksShipped: next.booksShipped ?? previous?.booksShipped ?? null,
+      }));
     }
     void update();
     const timer = setInterval(update, 65000);
@@ -48,9 +55,9 @@ function SearchStats() {
     };
   }, []);
   return <div className="journey-counts" aria-live="polite">
-    {!!stats?.titlesFound && <span><b>{stats.titlesFound.toLocaleString('es-MX')}+</b> títulos encontrados</span>}
-    {!!stats?.sellersConsulted && <span><RollingCount value={stats.sellersConsulted}/> vendedores consultados</span>}
-    {!!stats?.booksReviewed && <span>Más de <RollingCount value={stats.booksReviewed}/> libros revisados en nuestras búsquedas (estimación)</span>}
+    {stats?.booksShipped != null && <span><RollingCount value={stats.booksShipped}/> libros enviados</span>}
+    {stats?.availableTitles != null && <span><RollingCount value={stats.availableTitles}/> títulos disponibles</span>}
+    {stats?.sellersConsulted != null && <span><RollingCount value={stats.sellersConsulted}/> vendedores consultados</span>}
   </div>;
 }
 
