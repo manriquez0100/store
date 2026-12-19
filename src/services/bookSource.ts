@@ -10,6 +10,7 @@ export function bookSource(value?: string) {
   if (source.includes('tobeira') || source.includes('tobeire')) return { id: 'tobeiradeoza', label: 'Tobeira de Oza' };
   if (source.includes('mercadolibre')) return { id: 'mercadolibre', label: 'Mercado Libre' };
   if (source.includes('gandhi')) return { id: 'gandhi', label: 'Gandhi' };
+  if (source.includes('porrua')) return { id: 'porrua', label: 'Porrúa' };
   if (source.includes('libreroenandanzas')) return { id: 'libreroenandanzas', label: 'Librero en Andanzas' };
   if (source.includes('barnesandnoble')) return { id: 'barnesandnoble', label: 'Barnes & Noble' };
   if (source.includes('patricksrarebooks')) return { id: 'patricksrarebooks', label: "Patrick’s Rare Books" };
@@ -28,7 +29,7 @@ export function shippingIncludedInPrice(source?:string, flag?:boolean):boolean{
 }
 
 // Andanzas and unknown sources follow the stores prioritized by the librería.
-const searchSources = ['buscalibre', 'amazon', 'mercadolibre', 'abebooks', 'gandhi', 'tobeiradeoza', 'libreroenandanzas', 'valhalla'];
+const searchSources = ['buscalibre', 'amazon', 'mercadolibre', 'abebooks', 'gandhi', 'tobeiradeoza', 'libreroenandanzas', 'valhalla', 'porrua'];
 export function bookSourcePriority(value?: string): number {
   const position = searchSources.indexOf(bookSource(value).id);
   return position < 0 ? searchSources.length : position;

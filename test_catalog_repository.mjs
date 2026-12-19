@@ -184,6 +184,7 @@ assert.equal(sourceHelpers.bookSourcePriority('Mercado Libre'),2);
 assert.equal(sourceHelpers.bookSourcePriority('Tobeira de Oza'),5);
 assert.equal(sourceHelpers.bookSource('https://libreriavalhalla.com/product/libro/').id,'valhalla');
 assert.equal(sourceHelpers.bookSourcePriority('valhalla'),7);
+assert.equal(sourceHelpers.bookSourcePriority('porrua'),8);
 console.log('Search store priority passed: both search flows, all pages, source aliases, price overrides and no extra reads.');
 
 const rankMatch = searchHelpers.catalogMatcher('PÁJARO ESPINO');

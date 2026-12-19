@@ -347,6 +347,7 @@ html[data-theme=dark] .search-journey .book-card-info .card-price>strong {color:
   .reader-header .journey-counts {display:grid;grid-template-columns:1fr 1.8fr;align-items:center;text-align:center;font-size:12px;line-height:1.45;gap:0}
   .reader-header .journey-counts>span:only-child {grid-column:1/-1}
   .reader-header .journey-counts>span+span {margin:0;padding-left:12px;border-left:1px solid #688b6877}
+  .reader-header .journey-counts>span:nth-child(3) {grid-column:1/-1;padding:7px 0 0;border-left:0}
   .reader-header .journey-counts b {font-size:16px}
   .reader-header .journey-counts>span:first-child:not(:only-child) b {display:block}
   .reader-compact .reader-search {flex-direction:row}

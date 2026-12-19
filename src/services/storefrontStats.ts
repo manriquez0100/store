@@ -1,5 +1,5 @@
 const project = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-type StorefrontStats = {titlesFound:number|null;booksReviewed:number|null};
+type StorefrontStats = {titlesFound:number|null;booksReviewed:number|null;sellersConsulted:number|null};
 let cached: {value:StorefrontStats;until:number} | undefined;
 let pending: Promise<StorefrontStats> | undefined;
 export function getStorefrontStats():Promise<StorefrontStats> {
@@ -13,7 +13,7 @@ export function getStorefrontStats():Promise<StorefrontStats> {
     if(!response.ok)throw new Error('No se pudo consultar el contador.');
     const data=await response.json();
     const count=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
-    const value={titlesFound:count(data.titlesFound),booksReviewed:count(data.booksReviewed)};cached={value,until:Date.now()+60000};return value;
+    const value={titlesFound:count(data.titlesFound),booksReviewed:count(data.booksReviewed),sellersConsulted:count(data.sellersConsulted)};cached={value,until:Date.now()+60000};return value;
   })().finally(()=>{pending=undefined;});
   return pending;
 }

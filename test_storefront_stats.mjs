@@ -10,10 +10,10 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
  assert.equal(options.cache,'no-store');
  if(url==='/payments-config.json'){configReads++;return {ok:true,json:async()=>({projectId:'fixture',apiBase:'https://payments.workers.dev'})};}
  assert.equal(url,'https://payments.workers.dev/storefront/stats');queries++;
- return {ok:true,json:async()=>responses.shift()||{titlesFound:765,booksReviewed:412000,privateField:'not forwarded'}};
+ return {ok:true,json:async()=>responses.shift()||{titlesFound:765,booksReviewed:412000,sellersConsulted:493,privateField:'not forwarded'}};
 }});
 const [first,second]=await Promise.all([exports.getStorefrontStats(),exports.getStorefrontStats()]);
-assert.equal(first.titlesFound,765);assert.equal(second.titlesFound,765);assert.equal(queries,1);assert.deepEqual(Object.keys(first),['titlesFound','booksReviewed']);assert.equal(first.booksReviewed,412000);
+assert.equal(first.titlesFound,765);assert.equal(second.titlesFound,765);assert.equal(queries,1);assert.deepEqual(Object.keys(first),['titlesFound','booksReviewed','sellersConsulted']);assert.equal(first.booksReviewed,412000);assert.equal(first.sellersConsulted,493);
 await exports.getStorefrontStats();assert.equal(queries,1);
 clock+=60001;await exports.getStorefrontStats();assert.equal(queries,2);assert.equal(configReads,2);
 clock+=60001;responses.push({titlesFound:-1});assert.equal((await exports.getStorefrontStats()).titlesFound,null);

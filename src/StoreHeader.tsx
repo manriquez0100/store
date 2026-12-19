@@ -49,6 +49,7 @@ function SearchStats() {
   }, []);
   return <div className="journey-counts" aria-live="polite">
     {!!stats?.titlesFound && <span><b>{stats.titlesFound.toLocaleString('es-MX')}+</b> títulos encontrados</span>}
+    {!!stats?.sellersConsulted && <span><RollingCount value={stats.sellersConsulted}/> vendedores consultados</span>}
     {!!stats?.booksReviewed && <span>Más de <RollingCount value={stats.booksReviewed}/> libros revisados en nuestras búsquedas (estimación)</span>}
   </div>;
 }
