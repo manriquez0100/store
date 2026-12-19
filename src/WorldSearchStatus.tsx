@@ -4,6 +4,7 @@ import {searchTrackingLink,subscribeWorldSearch,worldSearchStatus} from './servi
 import type {QueuedSearch,SearchAccess,WorldSearch} from './services/worldSearch';
 import type {Book} from './types';
 import {enableSearchPush} from './services/searchPush';
+import {WorldSearchJourney} from './WorldSearchJourney';
 const labels={pendiente:'Solicitud guardada',iniciando:'Preparando búsqueda',en_proceso:'Buscando en librerías del mundo',terminado:'Búsqueda concluida',revision:'Sin ejemplares confirmados',error:'Requiere atención',cancelado:'Solicitud cancelada'};
 export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;initial?:QueuedSearch|null;onBooks?:(books:Book[],query:string)=>void}){
   const [row,setRow]=useState<WorldSearch|null>(initial||null),[error,setError]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[saving,setSaving]=useState(false),[copied,setCopied]=useState(false),[pushBusy,setPushBusy]=useState(false),[pushEnabled,setPushEnabled]=useState(false);
@@ -31,6 +32,7 @@ export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;
       <strong className="world-status-title">{row.query}</strong>
       {['pendiente','iniciando','en_proceso'].includes(row.status)?<p>{row.status==='pendiente'?'Recibimos tu solicitud. Tu búsqueda está en cola.':'Hemos comenzado a buscar tu libro en todo el mundo.'} Esta operación puede tardar algunas horas. Puedes volver en cualquier momento y consultar tu avance. También puedes guardar el enlace de tu búsqueda.</p>:<p role="status">{row.status==='revision'?'Por ahora no encontramos libros con precio y envío confirmados. Guarda tu enlace para consultar si aparece una opción.':row.message||labels[row.status]}</p>}
       <progress max={100} value={row.progress||0} aria-label="Fuentes consultadas"/><small>{row.progress||0}% de fuentes consultadas</small>
+      {['iniciando','en_proceso'].includes(row.status)&&<WorldSearchJourney/>}
       {row.status==='terminado'&&row.outcome==='not_found'&&<p>Concluimos la consulta sin coincidencias. Puedes preguntarnos por otra edición o idioma.</p>}
     </>}
     <div className="world-status-link"><label>Tu enlace privado de seguimiento<input readOnly value={link} onFocus={event=>event.target.select()}/></label><button type="button" onClick={()=>void copyLink()}>{copied?'Enlace copiado':'Copiar enlace'}</button></div>

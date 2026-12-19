@@ -1,5 +1,6 @@
 import { WorldSearchPrompt } from './WorldSearchPrompt';
 import { WorldSearchIcon } from './WorldSearchIcon';
+import { WorldSearchJourney } from './WorldSearchJourney';
 import { useEffect, useRef, useState } from 'react';
 import { cancelDeepRequest, canRecoverDeepRequest, createDeepRequest, deepSearchQuota, DEEP_SEARCH_DAILY_LIMIT, getDeepRequest, requestKey } from './services/deepSearch';
 import type { DeepRequest } from './services/deepSearch';
@@ -7,13 +8,6 @@ import './deepSearch.css';
 
 const labels = { pendiente: 'Pendiente', iniciando: 'Iniciando', en_proceso: 'En proceso', cancelado: 'Cancelado', terminado: 'Terminado', error: 'Requiere un reintento' };
 const active = (row: DeepRequest | null) => !!row && ['pendiente', 'iniciando', 'en_proceso'].includes(row.status);
-const places = [
-  ['Ciudad de México', 'Ciudad de México', 'México'],
-  ['Madrid', 'Comunidad de Madrid', 'España'],
-  ['Buenos Aires', 'Ciudad Autónoma', 'Argentina'],
-  ['Nueva York', 'Estado de Nueva York', 'Estados Unidos'],
-  ['A Coruña', 'Galicia', 'España'],
-];
 
 export function DeepSearchProgress({ row }: { row: DeepRequest }) {
   const progress = Math.min(100, Math.max(0, Number.isFinite(row.progress) ? row.progress! : 0));
@@ -38,13 +32,7 @@ export function DeepSearchProgress({ row }: { row: DeepRequest }) {
       <li className={row.status === 'terminado' ? 'is-reached' : ''}>Resultados</li>
     </ol>
     <p className="deep-progress-message" role="status">{message}</p>
-    {searching && <div className="deep-world-journey" aria-hidden="true">
-      <div className="deep-world-mark"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="19" /><ellipse cx="24" cy="24" rx="9" ry="19" /><path d="M5 24h38M9 13h30M9 35h30" /></svg><span /></div>
-      <div className="deep-journey-content"><span className="deep-journey-caption">El mundo de los libros</span>
-        <div className="deep-places-window"><div className="deep-places-reel">{[...places, places[0]].map(([city, region, country], index) => <div className="deep-place" key={`${city}-${index}`}><strong>{city}</strong><span>{region} <i>·</i> {country}</span></div>)}</div></div>
-      </div>
-      <span className="deep-journey-dots"><i /><i /><i /></span>
-    </div>}
+    {searching && <WorldSearchJourney/>}
   </div>;
 }
 
