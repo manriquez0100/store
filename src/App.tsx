@@ -23,6 +23,7 @@ import type { Book } from './types';
 import { MercadoPagoCheckout } from './MercadoPagoCheckout';
 import { Journey, Support } from './Trust';
 import { OrderTracking } from './OrderTracking';
+import { readOrderTrackingFolio } from './services/orderTrackingLink';
 import { OrderControls } from './OrderControls';
 import { OurStory } from './OurStory';
 import { CustomerStories } from './CustomerStories';
@@ -172,7 +173,8 @@ function App() {
   useEffect(()=>{trackStoreAction('layout_exposure');},[]);
   const [affiliateOpen,setAffiliateOpen]=useState(false);
   const { cart, setCart, storageWarning } = useGuestCart();
-  const [trackingOpen,setTrackingOpen]=useState(false);
+  const [trackingFolio,setTrackingFolio]=useState(()=>readOrderTrackingFolio(location.hash));
+  const [trackingOpen,setTrackingOpen]=useState(()=>Boolean(readOrderTrackingFolio(location.hash)));
   const [worldRequest,setWorldRequest]=useState<QueuedSearch|null>(null);
   const [worldBusy,setWorldBusy]=useState(false),[worldError,setWorldError]=useState('');
   const [privateSearch,setPrivateSearch]=useState(location.pathname==='/mi-busqueda/');
@@ -233,6 +235,9 @@ function App() {
     const onHashChange = () => {
       const bookId = selectedBookId();
       const isCart = location.hash === '#/carrito';
+      const folio = readOrderTrackingFolio(location.hash);
+      setTrackingFolio(folio);
+      if (folio) setTrackingOpen(true);
       setChristmasPage(location.pathname === '/ofertas-navidenas/');
       setRarePage(location.pathname === '/libros-raros/');
       setPrivateSearch(location.pathname === '/mi-busqueda/');
@@ -506,7 +511,13 @@ function App() {
     {affiliateOpen&&<AffiliateProgram onClose={()=>setAffiliateOpen(false)}/>}
     {cartNotice&&<div className="cart-feedback" role="status">{cartNotice}</div>}
     {mpBooks&&<MercadoPagoCheckout books={mpBooks} onClose={()=>{setMpBooks(null);const url=new URL(location.href);url.searchParams.delete('pedido');history.replaceState(null,'',url.pathname+url.search+url.hash);}}/>}
-    {trackingOpen&&<OrderTracking onClose={()=>setTrackingOpen(false)}/>}
+    {trackingOpen&&<OrderTracking key={trackingFolio||'manual'} initialFolio={trackingFolio||undefined} onClose={()=>{
+      setTrackingOpen(false);
+      if(readOrderTrackingFolio(location.hash)){
+        history.replaceState(null,'',location.pathname+location.search);
+        setTrackingFolio(null);
+      }
+    }}/>}
     {ticketBooks&&<OxxoTicket books={ticketBooks} onClose={()=>setTicketBooks(null)}/>}
   </main>;
 }
