@@ -34,11 +34,13 @@ import {trackStoreAction,trackStorePage} from './services/storeActivity';
 import {WorldSearchStatus} from './WorldSearchStatus';
 import {WorldSearchPage} from './WorldSearchPage';
 import {bookSearchText,catalogMatcher} from './services/catalogSearch';
+import {galleryPhotos} from './services/galleryImages';
 import {queueWorldSearch,readSearchAccess,readSavedWorldSearch} from './services/worldSearch';
 import type {QueuedSearch} from './services/worldSearch';
 import {HomeOffers} from './HomeOffers';
 import {RareBooks,RareBooksInvitation} from './RareBooks';
 import './searchJourney.css';
+import './bookGallery.css';
 import { applyPromotion } from './services/promotionPrice';
 import { formatMoney } from './services/money';
 const selectionSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
@@ -57,10 +59,10 @@ function money(amount: number) {
     : 'Consultar precio';
 }
 
-function Cover({ book, large = false, imageUrl = book.imageUrl, imageAlt }: { book: Book; large?: boolean; imageUrl?: string; imageAlt?: string }) {
+function Cover({ book, large = false, imageUrl = book.imageUrl, imageCandidates = [], imageAlt }: { book: Book; large?: boolean; imageUrl?: string; imageCandidates?: string[]; imageAlt?: string }) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => setAttempt(0), [imageUrl,book.id]);
-  const candidates=[...new Set([imageUrl,...(book.imageUrls||[])].filter((url):url is string=>Boolean(url?.trim())))];
+  const candidates=[...new Set([imageUrl,...imageCandidates].filter((url):url is string=>Boolean(url?.trim())))];
   const currentImage=candidates[attempt];
   const hasImage = Boolean(currentImage);
   return (
@@ -76,18 +78,44 @@ function Cover({ book, large = false, imageUrl = book.imageUrl, imageAlt }: { bo
 }
 
 export function BookGallery({ book, large = false, onOpen }: { book: Book; large?: boolean; onOpen?: () => void }) {
-  const images = [...new Set([...(large && book.actualPhotoUrl?.startsWith('https://') ? [book.actualPhotoUrl] : []), book.imageUrl, ...(book.imageUrls || [])].filter((url): url is string => !!url?.trim()))];
+  const images = galleryPhotos(book,large);
   const [index, setIndex] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const current = Math.min(index, Math.max(0, images.length - 1));
-  useEffect(() => setIndex(0), [book.id]);
-  const cover = <Cover book={book} large={large} imageUrl={images[current]} imageAlt={`Foto ${current + 1} de ${images.length} de ${book.title}`} />;
+  useEffect(() => {setIndex(0);setExpanded(false);}, [book.id]);
+  useEffect(() => setImageAttempt(0), [current, book.id]);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (expanded && !dialog.open) dialog.showModal();
+    if (!expanded && dialog.open) dialog.close();
+  }, [expanded]);
+  const photo=images[current];
+  const alternatives=[...(large?photo?.fullSize.slice(1)||[]:[]),...images.filter((_,position)=>position!==current).map(image=>large?image.fullSize[0]:image.preview)];
+  const cover = <Cover book={book} large={large} imageUrl={photo?(large?photo.fullSize[0]:photo.preview):''} imageCandidates={alternatives} imageAlt={`Foto ${current + 1} de ${images.length} de ${book.title}`} />;
   return <div className={`book-gallery ${large ? 'book-gallery-large' : ''}`} role="group" aria-roledescription="carrusel" aria-label={`Imágenes de ${book.title}`}>
-    {onOpen ? <a className="cover-button" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen();}}} aria-label={`Ver ${book.title}`}>{cover}</a> : cover}
+    {onOpen ? <a className="cover-button" href={bookPath(book.id)} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen();}}} aria-label={`Ver ${book.title}`}>{cover}</a> : large && images.length ? <button type="button" className="cover-button gallery-expand" onClick={() => setExpanded(true)} aria-label={`Ampliar foto ${current + 1} de ${book.title}`}>{cover}<span className="gallery-expand-label" aria-hidden="true">↗ Ampliar foto</span></button> : cover}
     {images.length > 1 && <>
       <button type="button" className="gallery-arrow gallery-prev" data-analytics="gallery_previous" aria-label={`Imagen anterior de ${book.title}`} onClick={() => setIndex((current + images.length - 1) % images.length)}>{'<'}</button>
       <button type="button" className="gallery-arrow gallery-next" data-analytics="gallery_next" aria-label={`Siguiente imagen de ${book.title}`} onClick={() => setIndex((current + 1) % images.length)}>{'>'}</button>
       <span className="gallery-count" aria-live="polite" aria-atomic="true">{current + 1} / {images.length}</span>
     </>}
+    {large && images.length > 0 && <dialog ref={dialogRef} className="book-image-dialog" aria-label={`Fotos ampliadas de ${book.title}`} onClose={() => setExpanded(false)} onClick={event => {if(event.target === event.currentTarget)setExpanded(false);}} onKeyDown={event => {
+      if(event.key === 'ArrowLeft'){event.preventDefault();setIndex((current + images.length - 1) % images.length);}
+      if(event.key === 'ArrowRight'){event.preventDefault();setIndex((current + 1) % images.length);}
+    }}>
+      <div className="book-image-dialog-content">
+        <header><div><strong>{book.title}</strong><span>Foto {current + 1} de {images.length}</span></div><button type="button" className="book-image-close" onClick={() => setExpanded(false)} aria-label="Cerrar imagen ampliada">✕</button></header>
+        <div className={`book-image-stage ${images.length === 1 ? 'is-single' : ''}`}>
+          {images.length > 1 && <button type="button" className="book-image-navigation" onClick={() => setIndex((current + images.length - 1) % images.length)} aria-label="Foto anterior">‹</button>}
+          {photo?.fullSize[imageAttempt] ? <img src={photo.fullSize[imageAttempt]} alt={`Foto ${current + 1} de ${book.title} ampliada`} onError={() => setImageAttempt(value => value + 1)} /> : <p role="status">No pudimos cargar esta foto. Prueba con otra imagen.</p>}
+          {images.length > 1 && <button type="button" className="book-image-navigation" onClick={() => setIndex((current + 1) % images.length)} aria-label="Foto siguiente">›</button>}
+        </div>
+        {images.length > 1 && <div className="book-image-thumbnails" aria-label="Elegir foto">{images.map((image, position) => <button type="button" key={image.preview} className={position === current ? 'is-current' : ''} aria-label={`Ver foto ${position + 1}`} aria-current={position === current ? 'true' : undefined} onClick={() => setIndex(position)}><img src={image.preview} alt="" loading="lazy" /></button>)}</div>}
+      </div>
+    </dialog>}
   </div>;
 }
 
