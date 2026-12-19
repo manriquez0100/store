@@ -6,6 +6,12 @@ export type WorldSearch={requestId:string;query:string;status:'pendiente'|'inici
 export type SearchAccess={requestId:string;token:string};
 export type QueuedSearch=WorldSearch&SearchAccess;
 const savedKey=(query:string)=>'world-search-access:'+query.trim().replace(/\s+/g,' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const noticeKey=(requestId:string)=>'world-search-notice:'+requestId;
+const pendingNotices=new Set<string>();
+export function takeSearchNotice(requestId:string):boolean{
+  const inMemory=pendingNotices.delete(requestId);
+  try{const key=noticeKey(requestId),saved=sessionStorage.getItem(key)==='1';sessionStorage.removeItem(key);return saved||inMemory;}catch{return inMemory;}
+}
 export function readSavedWorldSearch(query:string):QueuedSearch|null{
   if(!query.trim())return null;
   try{const row=JSON.parse(localStorage.getItem(savedKey(query))||'null');return row&&/^[a-f0-9-]{36}$/.test(row.requestId)&&/^[a-f0-9]{64}$/.test(row.token)?row:null;}catch{return null;}
@@ -37,6 +43,8 @@ export function queueWorldSearch(query:string):Promise<QueuedSearch>{
     try{
       const row=await post<QueuedSearch>('/search/requests',{query,attemptId},true);
       try{localStorage.setItem(savedKey(query),JSON.stringify(row));}catch{/* The private link remains portable without browser storage. */}
+      pendingNotices.add(row.requestId);
+      try{sessionStorage.setItem(noticeKey(row.requestId),'1');}catch{/* This tab can still show the prompt. */}
       trackCatalogEvent({kind:'search',query,origin:'deep',outcome:'accepted'});trackStoreAction('deep_search_requested',{query});return row;
     }catch(error){trackCatalogEvent({kind:'search',query,origin:'deep',outcome:'rejected'});trackStoreAction('deep_search_blocked',{query,reason:'unknown'});throw error;}
   })().finally(()=>pending.delete(key));pending.set(key,promise);return promise;
