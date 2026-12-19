@@ -4,6 +4,7 @@
 .purchase-cost-breakdown span{color:var(--muted)}
 .purchase-cost-breakdown strong{text-align:right;color:var(--ink);font-weight:750}
 .purchase-cost-breakdown>div:last-child{padding-top:8px;border-top:1px solid var(--rule);font-size:15px}
+.final-home-price{margin:3px 0 0;padding:10px 12px;border-left:3px solid var(--reader-green);border-radius:0 7px 7px 0;background:var(--surface-green);color:var(--ink);font:500 12px/1.55 Manrope,Arial,sans-serif}.final-home-price strong{font-weight:800;color:inherit}
 .cart-confirm-link{display:inline-flex;align-items:center;justify-content:center;min-height:42px;margin:12px 0;color:var(--reader-on-button);background:var(--reader-button);border-radius:9px;padding:9px 14px;font-weight:750;text-decoration:none}
 .cart-confirm-link:hover{background:var(--reader-highlight)}
 .cart-ready-note{color:var(--muted)}
