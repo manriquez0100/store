@@ -20,10 +20,11 @@ export function requiresManualQuote(source?:string):boolean{
   return ['abebooks','tobeiradeoza','patricksrarebooks','barnesandnoble'].includes(bookSource(source).id);
 }
 
-// BuscaLibre sale prices already include the store's shipping allowance in the markup.
-// Older records predate the explicit Firestore flag, so source is the authority here.
+// Legacy Mercado Libre records often omit the flag. Their published store price is
+// the amount charged at checkout; an explicit false still requires a quote.
 export function shippingIncludedInPrice(source?:string, flag?:boolean):boolean{
-  return bookSource(source).id==='buscalibre'||flag===true;
+  const id=bookSource(source).id;
+  return id==='buscalibre'||(id==='mercadolibre'&&flag!==false)||flag===true;
 }
 
 // Andanzas and unknown sources follow the stores prioritized by the librería.

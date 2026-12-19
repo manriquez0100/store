@@ -37,6 +37,13 @@ assert.equal(readiness.purchaseReadiness(buscalibre).ready,true,'BuscaLibre pric
 assert.equal(payment.paymentAmount(buscalibre),'$539');
 assert.equal(payment.paymentAmount({...buscalibre,priceIncludesShipping:false}),'$539');
 assert.equal(readiness.purchaseReadiness({...buscalibre,delivery:'Fecha de llegada por confirmar'}).action,'Confirmar fecha de llegada');
+const mercadoLibre={...book,id:'dba6016e553cb9d4ef7faf7c',source:'mercadolibre',price:999,
+  priceIncludesShipping:undefined,delivery:'Llega el sábado Más detalles y formas de entrega'};
+assert.equal(readiness.purchaseReadiness(mercadoLibre).ready,true,'Mercado Libre legacy records keep payment methods available');
+assert.equal(readiness.purchaseReadiness(mercadoLibre).arrival,'Por confirmar con la librería');
+assert.equal(payment.paymentAmount(mercadoLibre),'$999');
+assert.equal(payment.paymentAmount({...mercadoLibre,priceIncludesShipping:false}),null,'explicitly unquoted shipping still blocks payment');
+assert.equal(payment.paymentAmount({...mercadoLibre,stock:0}),null,'an unavailable copy still blocks payment');
 const mundo={...book,id:'a20917e25f062f1a54ec33a8',title:'Mundo sin dioses 2. La razón y la ira',source:'gandhi',price:449,delivery:'Fecha de llegada por confirmar',priceIncludesShipping:false};
 assert.equal(readiness.purchaseReadiness(mundo).action,'Confirmar envío y fecha');
 assert.equal(payment.paymentAmount(mundo),null,'do not issue payment instructions for the published book with unknown shipping and arrival');

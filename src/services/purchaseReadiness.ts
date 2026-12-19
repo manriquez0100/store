@@ -1,5 +1,5 @@
 import type { Book } from '../types';
-import { requiresManualQuote, shippingIncludedInPrice } from './bookSource';
+import { bookSource, requiresManualQuote, shippingIncludedInPrice } from './bookSource';
 import { deliveryEstimate } from './delivery';
 import { formatMoney } from './money';
 
@@ -12,8 +12,10 @@ export type PurchaseReadiness = {
 };
 
 export function purchaseReadiness(book: Book): PurchaseReadiness {
-  const arrival = deliveryEstimate(book.delivery, book.deliveryBaseDate);
-  const needsDate = !/^(?:Del |En \d|El \d)/i.test(arrival);
+  const mercadoLibre=bookSource(book.source).id==='mercadolibre';
+  const estimate = deliveryEstimate(book.delivery, book.deliveryBaseDate);
+  const needsDate = !/^(?:Del |En \d|El \d)/i.test(estimate);
+  const arrival = mercadoLibre && needsDate ? 'Por confirmar con la librería' : estimate;
   const shippingConfirmed = shippingIncludedInPrice(book.source, book.priceIncludesShipping);
   const needsShipping = !shippingConfirmed;
   const needsCopy = book.stock <= 0 || requiresManualQuote(book.source);
@@ -25,7 +27,7 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
       : 'Este ejemplar requiere verificar existencia, envío a México y fecha de llegada antes de cotizar.',
     shippingConfirmed,
   };
-  if (needsShipping || needsDate || needsPrice) {
+  if (needsShipping || (needsDate && !mercadoLibre) || needsPrice) {
     const action = needsShipping && needsDate ? 'Confirmar envío y fecha'
       : needsShipping ? 'Confirmar envío' : needsDate ? 'Confirmar fecha de llegada' : 'Consultar precio';
     const pending = [needsPrice && 'el precio', needsShipping && 'el costo de envío', needsDate && 'la fecha de llegada'].filter(Boolean).join(', ');
@@ -46,5 +48,7 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
 
 export function confirmationMessage(book: Book): string {
   const status = purchaseReadiness(book);
+  if (bookSource(book.source).id==='mercadolibre' && status.ready)
+    return `Hola, quiero confirmar el envío y la fecha de llegada de «${book.title}». El precio publicado es ${formatMoney(book.price)}. ¿Me confirman disponibilidad y entrega a mi domicilio? ${location.origin}/libro/${encodeURIComponent(book.id)}/`;
   return `Hola, quiero ${status.action.toLowerCase()} para «${book.title}». La ficha muestra ${formatMoney(book.price)} como referencia. ¿Me confirman disponibilidad, total con envío a mi domicilio y fecha estimada? ${location.origin}/libro/${encodeURIComponent(book.id)}/`;
 }
