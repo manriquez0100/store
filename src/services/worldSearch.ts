@@ -2,6 +2,9 @@ import type {Book} from '../types';
 import {identity} from './deepSearch';
 import {trackCatalogEvent} from './catalogAnalytics';
 import {trackStoreAction} from './storeActivity';
+import {saveWorldSearchAccess} from './worldSearchHistory';
+export {readSavedWorldSearches,saveWorldSearchAccess} from './worldSearchHistory';
+export type {SavedWorldSearch} from './worldSearchHistory';
 export type WorldSearch={requestId:string;query:string;status:'pendiente'|'iniciando'|'en_proceso'|'terminado'|'revision'|'error'|'cancelado';progress:number;queueAhead?:number|null;message?:string;resultIds:string[];outcome?:'found'|'not_found'|'review';contactRegistered?:boolean;notificationStatus?:string};
 export type SearchAccess={requestId:string;token:string};
 export type QueuedSearch=WorldSearch&SearchAccess;
@@ -43,6 +46,7 @@ export function queueWorldSearch(query:string):Promise<QueuedSearch>{
     try{
       const row=await post<QueuedSearch>('/search/requests',{query,attemptId},true);
       try{localStorage.setItem(savedKey(query),JSON.stringify(row));}catch{/* The private link remains portable without browser storage. */}
+      saveWorldSearchAccess(row);
       pendingNotices.add(row.requestId);
       try{sessionStorage.setItem(noticeKey(row.requestId),'1');}catch{/* This tab can still show the prompt. */}
       trackCatalogEvent({kind:'search',query,origin:'deep',outcome:'accepted'});trackStoreAction('deep_search_requested',{query});return row;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { navigateStore } from './services/bookRoutes';
 import { normalizeCatalogQuery } from './services/catalogSearchLink';
 import { queueWorldSearch, searchTrackingLink } from './services/worldSearch';
+import { WorldSearchList } from './WorldSearchList';
 
 export function WorldSearchPage({initialQuery}:{initialQuery:string}) {
   const [query,setQuery] = useState(initialQuery);
@@ -35,10 +36,10 @@ export function WorldSearchPage({initialQuery}:{initialQuery:string}) {
       if (live.current) setBusy(false);
     }
   }
-  return <section className="world-status world-search-entry" aria-labelledby="world-entry-title">
+  return <><section className="world-status world-search-entry" aria-labelledby="world-entry-title">
     <p className="eyebrow">Más allá del catálogo</p>
     <h1 id="world-entry-title" ref={heading} tabIndex={-1}>Búsqueda en todo el mundo</h1>
-    <p>Buscamos en librerías de México y otros países. Es gratis y sin compromiso. Puede tardar varios minutos; al registrar tu solicitud verás un enlace privado para seguirla.</p>
+    <p>Buscamos en librerías de México y otros países. Es gratis y sin compromiso. Puede tardar algunas horas; al registrar tu solicitud verás un enlace privado para seguirla.</p>
     <form className="world-entry-form" onSubmit={submit}>
       <label htmlFor="world-entry-query">¿Qué libro buscas?</label>
       <input id="world-entry-query" value={query} onChange={event=>setQuery(event.target.value)} maxLength={200} placeholder="Título, autor o ISBN" required disabled={busy}/>
@@ -47,5 +48,5 @@ export function WorldSearchPage({initialQuery}:{initialQuery:string}) {
     {busy && <p role="status">Guardando tu solicitud.</p>}
     {error && <p role="alert">{error}</p>}
     <a href="/#catalogo">Ver el catálogo de la librería</a>
-  </section>;
+  </section><WorldSearchList/></>;
 }
