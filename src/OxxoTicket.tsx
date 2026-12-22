@@ -3,7 +3,7 @@ import { browserDownload } from './services/cardDownload';
 import { useEffect, useRef, useState } from 'react';
 import { withDeliveryBase } from './services/delivery';
 import type { Book } from './types';
-import { contactLink, estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount, paymentTotal } from './services/paymentInstructions';
+import { contactLink, estimatedArrival, hasPendingShipping, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, OXXO_DEPOSIT_NUMBER, paymentAmount, paymentTotal } from './services/paymentInstructions';
 import { bookSource } from './services/bookSource';
 import { createTicketImage } from './services/ticketImage';
 import type { TicketImage } from './services/ticketImage';
@@ -92,7 +92,7 @@ export function OxxoTicket({ book, books: selectedBooks, onClose }: { book?: Boo
       </div>)}</div>
       <dl className="ticket-totals"><div className="ticket-total"><dt>{amount ? 'Total a depositar' : 'Total con envío'}</dt><dd>{amount || 'Por confirmar'}</dd></div></dl>
       {amount ? <>
-        <p className="ticket-before-pay">Antes de depositar, revisa la edición, el estado y la cantidad. El envío está incluido. Si necesitas una edición específica, confírmala con nosotros.</p>
+        <p className="ticket-before-pay">Antes de depositar, revisa la edición, el estado y la cantidad. {hasPendingShipping(books) ? 'Hay gastos de envío por confirmar. Puedes consultarlos por WhatsApp antes de depositar.' : 'El envío está incluido.'} Si necesitas una edición específica, confírmala con nosotros.</p>
         <Support/><section className="deposit-card" aria-label="Datos bancarios para el depósito">
           <div className="deposit-card-top"><strong>{OXXO_BANK}</strong><span>Depósito en efectivo</span></div>
           <span className="deposit-chip" aria-hidden="true" />

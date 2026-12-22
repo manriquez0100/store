@@ -21,6 +21,10 @@ export function paymentTotal(books: Book[]): string | null {
   return formatMoney(cents / 100);
 }
 
+export function hasPendingShipping(books: Book[]): boolean {
+  return books.some(book => !purchaseReadiness(book).shippingConfirmed);
+}
+
 export function estimatedArrival(book: Book): string {
   return deliveryEstimate(book.delivery,book.deliveryBaseDate);
 }

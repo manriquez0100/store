@@ -1,6 +1,6 @@
 import type { Book } from '../types';
 import { coverProxyUrl } from './coverProxy';
-import { estimatedArrival, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, paymentAmount, paymentTotal, WHATSAPP_NUMBER } from './paymentInstructions';
+import { estimatedArrival, hasPendingShipping, OXXO_BANK, OXXO_CARDHOLDER, OXXO_DEPOSIT_DISPLAY, paymentAmount, paymentTotal, WHATSAPP_NUMBER } from './paymentInstructions';
 
 export type TicketImage = { blob: Blob; missingCovers: number };
 
@@ -118,7 +118,8 @@ export async function createTicketImage(books: Book[]): Promise<TicketImage> {
   text(amount ? 'Total a depositar' : 'Total con envío', inset, y + 6, 'bold 13px Arial', '#334a2a', 220, 18);
   y += Math.max(40, text(amount || 'Por confirmar', 270, y, '30px Georgia', '#000000', 262, 36)) + 14;
   if (amount) {
-    y += text('Antes de pagar, confirma disponibilidad y entrega con nosotros.', inset, y, '11px Arial', '#465b3d', contentWidth, 16) + 17;
+    if (hasPendingShipping(books)) y += text('Gastos de envío por confirmar. Puedes consultarlos por WhatsApp antes de depositar.', inset, y, 'bold 12px Arial', '#704922', contentWidth, 18) + 12;
+    else y += text('Si lo deseas, puedes confirmar disponibilidad y entrega antes de pagar.', inset, y, '11px Arial', '#465b3d', contentWidth, 16) + 17;
     const top = y;
     // Reserve the bank panel before its text so every row renders on top.
     const panelIndex = operations.length;

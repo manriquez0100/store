@@ -40,6 +40,11 @@ await createTicketImage([book, { ...book, id: 'b', priceIncludesShipping: false 
 assert.ok(!texts.some(item => item.text === payment.OXXO_DEPOSIT_DISPLAY), 'pending shipping must not export bank instructions');
 assert.ok(texts.some(item => item.text === 'Por confirmar'));
 texts = [];
+await createTicketImage([{...book, source:'gandhi',price:289,priceIncludesShipping:false,delivery:'Fecha de llegada por confirmar'}]);
+assert.ok(texts.some(item=>item.text === '$289'));
+assert.ok(texts.some(item=>item.text.includes('Gastos de envío por confirmar')));
+assert.ok(texts.some(item=>item.text === payment.OXXO_DEPOSIT_DISPLAY));
+texts = [];
 await createTicketImage(Array.from({ length: 200 }, (_, index) => ({ ...book, id: String(index), title: `Título ${index}`, imageUrl: '' })));
 assert.equal(texts.filter(item => item.text.startsWith('Título ')).length, 200, 'include every selected book');
 assert.ok(canvas.height <= 16001 && canvas.width * canvas.height <= 12_020_000);

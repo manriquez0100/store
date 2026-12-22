@@ -40,10 +40,14 @@ assert.equal(fresh.books[0].price, 99.90, 'checkout uses live prices rather than
 const quote=await checkout.refreshCheckoutBooks([a],async()=>({...a,source:'patricksrarebooks'}));
 assert.ok(quote.problems.a?.includes('requiere verificar existencia'),'specialist books require a manual quote before checkout');
 const mundo={...a,id:'a20917e25f062f1a54ec33a8',title:'Mundo sin dioses 2. La razón y la ira',price:449,source:'gandhi',delivery:'Fecha de llegada por confirmar',priceIncludesShipping:false};
-assert.equal(readiness.purchaseReadiness(mundo).action,'Confirmar envío y fecha');
-assert.equal(readiness.purchaseReadiness(mundo).ready,false);
+assert.equal(readiness.purchaseReadiness(mundo).ready,true);
+assert.equal(readiness.purchaseReadiness(mundo).shippingConfirmed,false);
+assert.equal(readiness.offersShippingCheck(mundo),true);
 const unquoted=await checkout.refreshCheckoutBooks([mundo],async()=>mundo);
-assert.match(unquoted.problems[mundo.id],/costo de envío, la fecha de llegada/);
+assert.equal(Object.keys(unquoted.problems).length,0);
+const anotherStore={...mundo,source:'amazon'};
+const pendingShipping=await checkout.refreshCheckoutBooks([anotherStore],async()=>anotherStore);
+assert.match(pendingShipping.problems[mundo.id],/costo de envío, la fecha de llegada/);
 const legacyBuscaLibre={...a,id:'buscalibre-book',source:'buscalibre',price:539,priceIncludesShipping:undefined};
 const confirmedBuscaLibre=await checkout.refreshCheckoutBooks([legacyBuscaLibre],async()=>legacyBuscaLibre);
 assert.equal(Object.keys(confirmedBuscaLibre.problems).length,0,'BuscaLibre shipping is included in its calculated sale price');

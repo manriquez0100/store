@@ -70,7 +70,7 @@ export function Review({books}:{books:Book[]}){
       <div><strong>{b.title} ×{b.quantity||1}</strong><Edition book={b}/><small>Llegada estimada · {estimatedArrival(b)}</small></div>
       <b>{formatMoney(b.price*(b.quantity||1))}</b>
     </div>)}
-    <p>Envío {books.some(b=>!shippingIncludedInPrice(b.source,b.priceIncludesShipping))?'por confirmar con la librería antes de pagar':total?'incluido en el total de Mercado Pago':'por confirmar'} · <strong>Total {total||'por confirmar'} MXN</strong></p>
+    <p>Envío {books.some(b=>!shippingIncludedInPrice(b.source,b.priceIncludesShipping))?'por confirmar por separado. Puedes consultarlo por WhatsApp':total?'incluido en el total de Mercado Pago':'por confirmar'} · <strong>Total {total||'por confirmar'} MXN</strong></p>
     <label className="care-check"><input type="checkbox" required/>Revisé los ejemplares y cantidades. Si necesito una edición específica, ya la confirmé con la librería.</label>
   </section>;
 }
