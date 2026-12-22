@@ -249,6 +249,7 @@ function App() {
   const [error, setError] = useState('');
   const [total, setTotal] = useState(0);
   const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogBackup, setCatalogBackup] = useState(false);
   const [detailBook, setDetailBook] = useState<Book | null>(readStaticBook);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [shareFeedback, setShareFeedback] = useState<{ query: string; copied: boolean } | null>(null);
@@ -323,13 +324,14 @@ function App() {
     getCatalogPage(page, appliedQuery, selectionVersion, force, catalogOrder, searching ? 'all' : shelf,
       {...catalogFilters,...browseCreator},!fullCatalog&&!searching&&shelf==='all'?favoriteIds:[]).then(result => {
       if (cancelled) return;
-      if(appliedQuery.trim())trackStoreAction(result.total?'search_results':'search_empty',{resultCount:result.total,count:result.books.length});
+      setCatalogBackup(Boolean(result.backup));
+      if(!result.backup && appliedQuery.trim())trackStoreAction(result.total?'search_results':'search_empty',{resultCount:result.total,count:result.books.length});
       setBooks(result.books);setTotal(result.total);setCatalogTotal(result.catalogTotal);setVariants(result.variants||{});setPersonalizedIds(result.personalizedIds||[]);
       const intent=searchIntent.current;
       if(appliedQuery.trim()&&intent?.query===appliedQuery&&!intent.handled){
         intent.handled=true;
-        if(result.total===0)void startQueuedSearch(appliedQuery);
-      } else if (appliedQuery && result.total===0) {
+        if(!result.backup && result.total===0)void startQueuedSearch(appliedQuery);
+      } else if (!result.backup && appliedQuery && result.total===0) {
         // A shared URL never creates a request. Restore only this device's saved access.
         const saved = readSavedWorldSearch(appliedQuery);
         if (saved) setWorldRequest({...saved,query:appliedQuery});
@@ -386,7 +388,7 @@ function App() {
     return () => { cancelled = true; };
   }, [selectedId]);
 
-  const selectedBook = books.find((book) => book.id === selectedId) ?? (detailBook?.id === selectedId ? detailBook : null);
+  const selectedBook = (detailBook?.id === selectedId ? detailBook : null) ?? books.find((book) => book.id === selectedId) ?? null;
   const lastTrackedBook=useRef<string|null>(null);
   useEffect(()=>{
     if(!selectedId){lastTrackedBook.current=null;return;}
@@ -464,6 +466,9 @@ function App() {
     scrollTo({ top: 0, behavior: 'instant' });
   };
   const pendingSearch = loading;
+  const catalogHelp = <a href={contactLink(appliedQuery
+    ? `Hola, ¿me ayudan a buscar «${appliedQuery}» y confirmar precio y disponibilidad?`
+    : 'Hola, ¿me ayudan a encontrar un libro?')} target="_blank" rel="noreferrer">Consultar por WhatsApp ↗</a>;
   function openMercadoPago(selection:Book[]){trackStoreAction('checkout_open',{method:'mercadopago',count:selection.length});setMpBooks(selection);}
   async function startQueuedSearch(value:string){
     setWorldBusy(true);setWorldError('');
@@ -508,7 +513,16 @@ function App() {
             </div>}
         </div>
         {searching&&shareFeedback?.query===appliedQuery&&<p role="status">{shareFeedback.copied?'Enlace copiado.':'Puedes compartir la dirección de esta página.'}</p>}
-        {!pendingSearch && !error && !activeRequest && !worldBusy && !worldError && (home && catalogTotal > 0
+        {!pendingSearch && !error && !activeRequest && !worldBusy && !worldError && catalogBackup && (
+          <div role="status" className="catalog-backup">
+            <strong>Estás viendo el catálogo de respaldo.</strong>{' '}
+            {searching && !total
+              ? 'No hay coincidencias en esta copia. Aún no hemos iniciado una búsqueda mundial. Vuelve a buscar más tarde o escríbenos.'
+              : 'El catálogo en vivo está temporalmente ocupado. Confirma precios y disponibilidad antes de comprar.'}
+            {' '}{catalogHelp}
+          </div>
+        )}
+        {!catalogBackup && !pendingSearch && !error && !activeRequest && !worldBusy && !worldError && (home && catalogTotal > 0
           ? <p className="catalog-result-count">{catalogTotal.toLocaleString('es-MX')} fichas en el catálogo <span>· Esta es una selección</span></p>
           : searching && total > 0 ? <p className="catalog-result-count" role="status">{total.toLocaleString('es-MX')} {total===1?'coincidencia':'coincidencias'} para «{appliedQuery}»</p> : null)}
         {!home && !error && pageBooks.length>1 && <OrderControls value={order} onChange={value=>{trackStoreAction('sort_change',{sort:value});setOrder(value);setPage(1);}}/>}
@@ -516,13 +530,13 @@ function App() {
         {pendingSearch&&<CatalogLoading/>}
         {error&&<div role="alert" className="catalog-retry">
           <p>{error} {searching && 'No pudimos comprobar el catálogo. Aún no hemos iniciado una búsqueda mundial.'}</p>
-          <button type="button" onClick={()=>setRefreshVersion(version=>version+1)}>Volver a intentar</button>
+          <button type="button" onClick={()=>setRefreshVersion(version=>version+1)}>Volver a intentar</button>{' '}{catalogHelp}
         </div>}
         {worldBusy&&<p role="status">Guardando tu solicitud para buscar en librerías de México y otros países…</p>}
         {worldError&&<div role="alert"><p>{worldError}</p><button onClick={()=>void startQueuedSearch(appliedQuery)} disabled={worldBusy}>Reintentar registro</button></div>}
         {activeRequest&&<WorldSearchStatus key={activeRequest.requestId} access={activeRequest} initial={activeRequest} onBooks={receiveWorldBooks}/>}
         {!pendingSearch&&!error&&<>
-          {!pageBooks.length && !activeRequest && !worldBusy && !worldError && <p role="status">{searching ? 'Sin coincidencias en el catálogo. Pulsa «Buscar mi libro» para buscar en librerías del mundo.' : 'Por ahora no hay libros en este estante. Explora otra selección.'}</p>}
+          {!catalogBackup && !pageBooks.length && !activeRequest && !worldBusy && !worldError && <p role="status">{searching ? 'Sin coincidencias en el catálogo. Pulsa «Buscar mi libro» para buscar en librerías del mundo.' : 'Por ahora no hay libros en este estante. Explora otra selección.'}</p>}
           {pagination}
           {home?<>{personalized.length>0&&<section className="thematic-shelf" aria-label="Inspirados en tus libros guardados"><h3>Inspirados en tus guardados</h3><p>Elegidos por los autores y temas de los libros que marcaste con el corazón en este navegador.</p><div className="book-grid catalog-density">{personalized.map(renderCard)}</div></section>}{thematicShelves(selection.picks).map(group=><section className="thematic-shelf" key={group.label}><h3>{group.label}</h3><div className="book-grid catalog-density">{group.books.map(renderCard)}</div></section>)}</>:<div className="book-grid catalog-density">{pageBooks.map(renderCard)}</div>}
           {pagination}
@@ -584,7 +598,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
   const buscalibre=bookSource(book.source).id==='buscalibre';
   return <>
     <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
-      <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <><strong>El libro que ves es el que recibes.</strong> Revisa la <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>fotografía del ejemplar ↗</a></> : <><strong>Queremos que el libro que ves sea el que recibes.</strong> La portada puede ser de referencia; confirma edición y estado con nosotros antes de pagar.</>}</p><BookShareCard book={book} /></div>
+      <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <><strong>El libro que ves es el que recibes.</strong> Revisa la <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>fotografía del ejemplar ↗</a></> : <><strong>Queremos que el libro que ves sea el que recibes.</strong> La portada puede ser de referencia; confirma edición y estado con nosotros antes de pagar.</>}</p>{!book.catalogBackup && <BookShareCard book={book} />}</div>
       <article className="detail-copy">
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>
@@ -602,7 +616,7 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
           {bibliographicText(book.isbn) && <div><dt>ISBN</dt><dd>{book.isbn}</dd></div>}
         </dl>
       </article>
-      {!status.ready ? <aside className="purchase-card manual-quote-card"><p className="eyebrow">Datos pendientes de confirmar</p><h2>{status.action}</h2><p>{status.explanation}</p><BookPrice className="price" book={book}/>{buscalibre&&status.shippingConfirmed&&book.price>0&&<p className="final-home-price">El precio mostrado ya incluye el envío a tu domicilio. Confirmaremos los datos pendientes antes de habilitar el pago.</p>}<div className="purchase-cost-breakdown"><div><span>{status.shippingConfirmed ? buscalibre?'Precio con envío a domicilio':'Precio publicado' : 'Precio de referencia'}</span><strong>{money(book.price)}</strong></div><div><span>Envío</span><strong>{status.shippingConfirmed ? 'Incluido · $0 adicional' : 'Por confirmar'}</strong></div><div><span>{status.shippingConfirmed ? 'Total publicado' : 'Total a pagar'}</span><strong>{status.shippingConfirmed ? money(book.price) : 'Por confirmar'}</strong></div></div><p className="delivery">Llegada: {status.arrival}</p><a className="product-add manual-quote-button" href={contactLink(confirmationMessage(book))} target="_blank" rel="noreferrer">{status.action} por WhatsApp ↗</a></aside> : <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock} {book.stock === 1 ? 'ejemplar' : 'ejemplares'} según la última ficha</p><BookPrice className="price" book={book}/>{buscalibre&&<p className="final-home-price"><strong>Precio final con envío a tu domicilio incluido.</strong> Este es el total a pagar; no añadimos otro cargo de envío después.</p>}<div className="purchase-cost-breakdown"><div><span>{buscalibre?'Libro con envío a domicilio':'Precio publicado'}</span><strong>{money(book.price)}</strong></div><div><span>Envío</span><strong>{!status.shippingConfirmed?'Por confirmar':buscalibre?'Incluido en el precio':'Incluido · $0 adicional'}</strong></div><div><span>{!status.shippingConfirmed?'Pago del libro':buscalibre?'Total final a pagar':'Total'}</span><strong>{money(book.price)}</strong></div></div>{!status.shippingConfirmed&&<p className="payment-note">{status.explanation}</p>}
+      {!status.ready ? <aside className="purchase-card manual-quote-card"><p className="eyebrow">Datos pendientes de confirmar</p><h2>{status.action}</h2><p>{status.explanation}</p><BookPrice className="price" book={book}/>{buscalibre&&status.shippingConfirmed&&book.price>0&&<p className="final-home-price">El precio mostrado ya incluye el envío a tu domicilio. Confirmaremos los datos pendientes antes de habilitar el pago.</p>}<div className="purchase-cost-breakdown"><div><span>{status.shippingConfirmed ? buscalibre?'Precio con envío a domicilio':'Precio publicado' : 'Precio de referencia'}</span><strong>{book.price>0 ? money(book.price) : 'Por confirmar'}</strong></div><div><span>Envío</span><strong>{status.shippingConfirmed ? 'Incluido · $0 adicional' : 'Por confirmar'}</strong></div><div><span>{status.shippingConfirmed ? 'Total publicado' : 'Total a pagar'}</span><strong>{status.shippingConfirmed ? money(book.price) : 'Por confirmar'}</strong></div></div><p className="delivery">Llegada: {status.arrival}</p><a className="product-add manual-quote-button" href={contactLink(confirmationMessage(book))} target="_blank" rel="noreferrer">{status.action} por WhatsApp ↗</a></aside> : <aside className="purchase-card"><p className="eyebrow">Compra segura</p><p className="stock">● {book.stock} {book.stock === 1 ? 'ejemplar' : 'ejemplares'} según la última ficha</p><BookPrice className="price" book={book}/>{buscalibre&&<p className="final-home-price"><strong>Precio final con envío a tu domicilio incluido.</strong> Este es el total a pagar; no añadimos otro cargo de envío después.</p>}<div className="purchase-cost-breakdown"><div><span>{buscalibre?'Libro con envío a domicilio':'Precio publicado'}</span><strong>{money(book.price)}</strong></div><div><span>Envío</span><strong>{!status.shippingConfirmed?'Por confirmar':buscalibre?'Incluido en el precio':'Incluido · $0 adicional'}</strong></div><div><span>{!status.shippingConfirmed?'Pago del libro':buscalibre?'Total final a pagar':'Total'}</span><strong>{money(book.price)}</strong></div></div>{!status.shippingConfirmed&&<p className="payment-note">{status.explanation}</p>}
         <p className="delivery">⌁ Llegada estimada: {status.arrival}</p><button type="button" className="product-add detail-add" disabled={checking} onClick={() => onAdd(book)}>{cart.some(item => item.id === book.id) ? 'Ver en el carrito →' : 'Agregar al carrito'}</button>
         <button type="button" className="oxxo-button purchase-oxxo" disabled={checking} onClick={onBuy}>
           {checking ? 'Confirmando…' : <>Generar ticket de OXXO o transferencia <span aria-hidden="true">→</span></>}

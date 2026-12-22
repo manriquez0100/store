@@ -43,9 +43,9 @@ async function fetch(url, options) {
   } else value = { name: `books/${url.split('/').at(-1)}`, ...document(detailData) };
   return { ok: true, json: async () => value };
 }
-function repository() {
+function repository(fetchImpl = fetch) {
   const exports = {};
-  vm.runInNewContext(compiled, { exports, Date: ClockDate, URLSearchParams, AbortSignal, fetch, localStorage: storage,
+  vm.runInNewContext(compiled, { exports, Date: ClockDate, URLSearchParams, AbortSignal, fetch: fetchImpl, localStorage: storage,
     require: name => name.includes('promotionPrice') ? promotions : name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : searchHelpers });
   return exports;
 }
@@ -248,3 +248,51 @@ assert.equal(calls.length-beforePersonalized,1,'personalization reuses the index
 const unpersonalized=await repo.getCatalogPage(1,'',24680);
 assert.equal(unpersonalized.personalizedIds?.length||0,0,'home cache is separate for each saved list');
 console.log('Saved-book personalization passed: same-author discovery, no duplicate favorite and bounded reads.');
+
+const snapshot = { schema: 1, project: 'test', collection: 'books', entries: Object.fromEntries(
+  ids.map((id, index) => [id, { title: 'Ética ' + index, author: 'María Pérez', category: 'Libros', price: 100 + index }])
+) };
+for (const failure of ['/manifest', ':runQuery', '/books/' + ids[0]]) {
+  let blocked = true, attempts = 0, downloads = 0;
+  const isolated = repository(async (url, options) => {
+    if (url === '/catalog-backup.json') {
+      downloads++;
+      return { ok: true, json: async () => snapshot };
+    }
+    attempts++;
+    if (blocked && url.endsWith(failure)) return {ok:false,status:429};
+    return fetch(url, options);
+  });
+  if (failure.includes('/books/')) assert.equal((await isolated.getCatalogBook(ids[0])).catalogBackup, true);
+  else await isolated.getCatalogPage(1, 'libro');
+  const before = attempts;
+  const page = await isolated.getCatalogPage(2, 'maria perez', 0, false, 'price-asc');
+  assert.equal(page.backup, true);
+  assert.equal(page.books.length, 20);
+  assert.equal(page.books[0].price, 120);
+  assert.equal(page.books[0].stock, 0);
+  const miss = await isolated.getCatalogPage(1, 'zzzxxx');
+  assert.equal(miss.total, 0);
+  assert.equal(miss.backup, true, 'a backup miss is not a confirmed live miss');
+  assert.equal((await isolated.getCatalogBook(ids[0])).catalogBackup, true);
+  await assert.rejects(isolated.getCatalogBook(ids[0], true), /catálogo en vivo/);
+  assert.equal(attempts, before, 'respect cooldown');
+  assert.equal(downloads, 1);
+  blocked = false;
+  clock += 61000;
+  assert.equal((await isolated.getCatalogPage(1, 'libro')).backup, false);
+  assert.ok(!(await isolated.getCatalogBook(ids[0])).catalogBackup);
+}
+await assert.rejects(repository(async () => ({ok:false, status:503})).getCatalogPage(1, 'libro'), /503/);
+await assert.rejects(repository(async url => url.startsWith('/') ?
+  {ok:true, json:async()=>({...snapshot, project:'unrelated'})} : {ok:false,status:429}
+).getCatalogPage(1, 'libro'), /respaldo/);
+const immutable = 'ab_' + 'c'.repeat(24);
+buckets[immutable] = buckets.a2;
+manifest.buckets = [immutable];
+const indexed = repository();
+await indexed.getCatalogPage(1,'libro');
+calls = [];
+await indexed.getCatalogPage(1,'libro');
+assert.deepEqual(calls.map(call => call.url.split('/').at(-1)), ['manifest', 'documents:runQuery']);
+console.log('Quota fallback, recovery, checkout isolation and immutable index reuse passed.');

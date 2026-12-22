@@ -1,4 +1,5 @@
 export type Book = {
+  catalogBackup?: boolean;
   year?:string; actualPhotoUrl?:string; condition?:string;edition?:string;
   retailRegularPrice?:number; retailOfferPrice?:number; retailOfferStartedAt?:string; retailOfferExpiresAt?:string;retailOfferDisabled?:boolean;
   supplierListPrice?: number;

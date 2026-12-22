@@ -85,6 +85,7 @@ export function mapFirestoreBook(doc: { name: string; fields: FirestoreValue }):
 }
 
 export type CatalogPage = {
+  backup?: boolean;
   books: Book[]; total: number; catalogTotal: number;
   page: number; pageSize: number; categories: string[]; variants?: Record<string, number>; personalizedIds?: string[];
 };
@@ -156,10 +157,56 @@ function decode(field: FirestoreField): unknown {
   return field.stringValue ?? field.doubleValue ?? (field.integerValue !== undefined ? Number(field.integerValue) : field.booleanValue);
 }
 
+class CatalogQuotaError extends Error {
+  constructor() { super('El catálogo en vivo está temporalmente ocupado. Inténtalo más tarde.'); }
+}
+let retryAt = 0;
+let backupRequest: Promise<Directory> | undefined;
+type BackupEntry = IndexEntry & { imageUrl?: string; format?: string };
+
+function getBackupDirectory(): Promise<Directory> {
+  return backupRequest ??= (async () => {
+    const response = await fetch('/catalog-backup.json', { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error();
+    const snapshot = await response.json();
+    if (snapshot.schema !== 1 || snapshot.project !== projectId || snapshot.collection !== collection
+      || !snapshot.entries || Array.isArray(snapshot.entries)) throw new Error();
+    const entries: Record<string, BackupEntry> = snapshot.entries;
+    const rows = Object.values(entries);
+    if (!rows.length || rows.some(row => typeof row?.title !== 'string' || !row.title.trim())) throw new Error();
+    for (const row of rows) {
+      row.category ||= 'Catálogo';
+      row.text = [row.publisher, row.format, row.category].filter(Boolean).join(' ');
+    }
+    return { at: Date.now(), revision: 'backup', total: rows.length,
+      categories: [...new Set(rows.map(row => row.category))], buckets: { backup: entries } };
+  })().catch(() => {
+    backupRequest = undefined;
+    throw new Error('No pudimos abrir el catálogo de respaldo. Inténtalo de nuevo o escríbenos por WhatsApp.');
+  });
+}
+
+function backupBook(id: string, entry: BackupEntry): Book {
+  return {
+    id, catalogBackup: true, title: entry.title, author: entry.author || '', publisher: entry.publisher || '',
+    price: entry.price || 0, category: entry.category, format: entry.format || '', isbn: entry.isbn || '',
+    source: entry.source, condition: entry.condition, edition: entry.edition, imageUrl: entry.imageUrl,
+    description: '', pages: 0, coverTone: 'midnight', stock: 0, delivery: 'Por confirmar',
+  };
+}
+
 async function request(url: string, body?: unknown): Promise<unknown> {
   if (!projectId) throw new Error('Falta configurar el proyecto de Firebase.');
+  if (Date.now() < retryAt) throw new CatalogQuotaError();
   const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000),
     ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  if (response.status === 429) {
+    const seconds = Number(response.headers?.get('Retry-After'));
+    retryAt = Math.max(retryAt, Date.now() + (seconds > 0 ? seconds : 60) * 1000);
+    pageCache.clear();
+    bookCache.clear();
+    throw new CatalogQuotaError();
+  }
   if (!response.ok) throw new Error(`No se pudo cargar el catálogo de Firebase (${response.status}).`);
   return response.json();
 }
@@ -175,11 +222,18 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
     };
     if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.buckets)) throw new Error('El índice del catálogo no es válido.');
     const buckets: Directory['buckets'] = {};
-    await Promise.all(manifest.buckets.map(async id => {
-      if (!liveSearch && directory?.buckets[id]) { buckets[id] = directory.buckets[id]; return; }
+    // Read the live manifest for searches. A content-addressed bucket only changes with its ID.
+    const loadBucket = async (id: string) => {
+      if ((!liveSearch || /^[a-f0-9]+_[a-f0-9]{24}$/.test(id)) && directory?.buckets[id]) {
+        buckets[id] = directory.buckets[id];
+        return;
+      }
       const bucket = await request(`${base}/${indexCollection}/${encodeURIComponent(id)}`) as { fields: FirestoreValue };
       buckets[id] = decode(bucket.fields.entries) as Record<string, IndexEntry>;
-    }));
+    };
+    for (let i = 0; i < manifest.buckets.length; i += 5) {
+      await Promise.all(manifest.buckets.slice(i, i + 5).map(loadBucket));
+    }
     const next = { at: Date.now(), revision: manifest.revision, total: manifest.total, categories: manifest.categories, buckets };
     if (directory?.revision !== next.revision) pageCache.clear();
     directory = next;
@@ -190,9 +244,9 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
   try { return await loading; } finally { indexRequests.delete(liveSearch); }
 }
 
-async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder, shelf: CatalogShelf, filters:CatalogFilters,likedIds:string[]): Promise<CatalogPage> {
+async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder, shelf: CatalogShelf, filters:CatalogFilters,likedIds:string[], backup = false): Promise<CatalogPage> {
   const liveSearch = Boolean(query.trim());
-  const index = await getDirectory(refresh || liveSearch, liveSearch);
+  const index = backup ? await getBackupDirectory() : await getDirectory(refresh || liveSearch, liveSearch);
   const relevance = catalogMatcher(query);
   const rank = (id: string) => {
     let n = selection | 0;
@@ -265,7 +319,9 @@ async function fetchPage(page: number, query: string, selection: number, refresh
   const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
   const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
   let books: Book[] = [];
-  if (ids.length) {
+  if (backup) {
+    books = ids.map(id => backupBook(id, index.buckets.backup[id]));
+  } else if (ids.length) {
     // IN on document references reads only these twenty documents. No offset,
     // preceding pages, catalog download, or Python API is involved.
     const rows = await request(`${base}:runQuery`, { structuredQuery: {
@@ -280,7 +336,7 @@ async function fetchPage(page: number, query: string, selection: number, refresh
     }));
     books = ids.flatMap(id => found.has(id) ? [found.get(id)!] : []);
   }
-  return { books, page: current, pageSize: 20, total: matches.length, catalogTotal: index.total, categories: index.categories,variants,personalizedIds };
+  return { books, backup, page: current, pageSize: 20, total: matches.length, catalogTotal: index.total, categories: index.categories,variants,personalizedIds };
 }
 
 export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false, order: CatalogOrder = 'relevance', shelf: CatalogShelf = 'all',filters:CatalogFilters={},likedIds:string[]=[]): Promise<CatalogPage> {
@@ -309,7 +365,13 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
         catalogTotal: mockBooks.length, page: current, pageSize: 20,
         categories: [...new Set(mockBooks.map(book => book.category))] };
     } else {
-      result = await fetchPage(page, query, selection, refresh, order, shelf,filters,likedIds);
+      try {
+        result = await fetchPage(page, query, selection, refresh, order, shelf,filters,likedIds);
+      } catch (error) {
+        if (!(error instanceof CatalogQuotaError)) throw error;
+        // Never put an unverified page or book into the live caches.
+        return fetchPage(page, query, selection, refresh, order, shelf, filters, likedIds, true);
+      }
     }
     for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
     pageCache.delete(key);
@@ -334,8 +396,17 @@ export async function getCatalogVariants(book:Book):Promise<Book[]>{
 export async function getCatalogBook(id: string, refresh = false): Promise<Book> {
   const cached = bookCache.get(id);
   if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return applyPromotion(cached.value);
-  const book = source === 'mock' ? mockBooks.find(item => item.id === id)
-    : mapFirestoreBook(await request(`${base}/${collection}/${encodeURIComponent(id)}`) as { name: string; fields: FirestoreValue });
+  let book: Book | undefined;
+  try {
+    book = source === 'mock' ? mockBooks.find(item => item.id === id)
+      : mapFirestoreBook(await request(`${base}/${collection}/${encodeURIComponent(id)}`) as { name: string; fields: FirestoreValue });
+  } catch (error) {
+    // A checkout refresh must always verify the current live price.
+    if (refresh || !(error instanceof CatalogQuotaError)) throw error;
+    const { backup } = (await getBackupDirectory()).buckets;
+    if (!Object.hasOwn(backup, id)) throw new Error('Esta ficha no está en la copia de respaldo. Vuelve a consultarla más tarde.');
+    return backupBook(id, backup[id]);
+  }
   if (!book) throw new Error('No encontramos ese libro.');
   bookCache.set(book.id, { at: Date.now(), value: book });
   return book;

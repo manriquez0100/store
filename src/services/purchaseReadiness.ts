@@ -16,6 +16,10 @@ export function offersShippingCheck(book: Book): boolean {
 }
 
 export function purchaseReadiness(book: Book): PurchaseReadiness {
+  if (book.catalogBackup) return {
+    ready: false, action: 'Confirmar precio y disponibilidad', arrival: 'Por confirmar', shippingConfirmed: false,
+    explanation: 'Ficha de respaldo. Confirma el precio, la disponibilidad y la fecha de llegada con la librería.',
+  };
   const gandhi = bookSource(book.source).id === 'gandhi';
   const estimate = deliveryEstimate(book.delivery, book.deliveryBaseDate);
   const needsDate = !/^(?:Del |En \d|El \d)/i.test(estimate);
@@ -53,6 +57,7 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
 }
 
 export function confirmationMessage(book: Book): string {
+  if (book.catalogBackup) return `Hola, vi «${book.title}» en el catálogo de respaldo. ¿Me confirman disponibilidad, precio con envío y fecha de llegada? ${location.origin}/libro/${encodeURIComponent(book.id)}/`;
   const status = purchaseReadiness(book);
   if (offersShippingCheck(book) && status.ready)
     return `Hola, quiero confirmar el envío y la fecha de llegada de «${book.title}». El precio publicado es ${formatMoney(book.price)}. ¿Me confirman disponibilidad y entrega a mi domicilio? ${location.origin}/libro/${encodeURIComponent(book.id)}/`;

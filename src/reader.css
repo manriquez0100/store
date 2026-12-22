@@ -154,6 +154,8 @@ html[data-theme=dark] .reader-atlas {filter:invert(1) sepia(.7) hue-rotate(32deg
 .library-shelves button[aria-pressed=true] {background:var(--reader-button);color:var(--reader-on-button)}
 .search-journey .catalog-sort {margin-bottom:24px}
 .search-journey .catalog-retry {background:var(--error-paper);color:var(--error-ink)}
+.catalog-backup {margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
+.catalog-backup a,.catalog-retry a {color:inherit;text-decoration:underline;font-weight:600}
 .catalog-retry button {color:inherit;background:transparent;padding:10px 16px;border:1px solid;border-radius:8px}
 .search-journey .home-offers a {color:var(--reader-green)}
 .search-journey .reader-catalog-link {width:fit-content;display:flex;margin:32px auto 0;font-size:14px;min-height:46px}
