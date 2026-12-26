@@ -43,9 +43,9 @@ async function fetch(url, options) {
   } else value = { name: `books/${url.split('/').at(-1)}`, ...document(detailData) };
   return { ok: true, json: async () => value };
 }
-function repository(fetchImpl = fetch, browser = false) {
+function repository(fetchImpl = fetch, browser = false, sessionStorage = undefined) {
   const exports = {};
-  vm.runInNewContext(compiled, { exports, Date: ClockDate, URL, window:browser?{}:undefined, URLSearchParams, AbortSignal, fetch: fetchImpl, localStorage: storage,
+  vm.runInNewContext(compiled, { exports, sessionStorage, Date: ClockDate, URL, window:browser?{}:undefined, URLSearchParams, AbortSignal, fetch: fetchImpl, localStorage: storage,
     require: name => name.includes('catalogSelection') ? selection : name.includes('promotionPrice') ? promotions : name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : searchHelpers });
   return exports;
 }
@@ -302,18 +302,22 @@ console.log('Quota fallback, recovery, checkout isolation and immutable index re
 
 let pageCalls=0;
 const documentReads=[];
-const web=repository(async (url,options)=>{
+const tabStorage=new Map();
+const session={getItem:k=>tabStorage.get(k),setItem:(k,v)=>tabStorage.set(k,v)};
+let revision='v1';
+const webFetch=async (url,options)=>{
   if(url==='/payments-config.json')return {json:async()=>({projectId:'test',apiBase:'https://fixture.workers.dev'})};
   if(url==='https://fixture.workers.dev/storefront/catalog'){
     const {page}=JSON.parse(options.body);
     pageCalls++;
     return {ok:true,json:async()=>({ids:ids.slice((page-1)*20,page*20),page,total:ids.length,
-      catalogTotal:ids.length,revision:'v1',categories:[],personalizedIds:[],variants:{}})};
+      catalogTotal:ids.length,revision,categories:[],personalizedIds:[],variants:{}})};
   }
   assert.ok(url.endsWith(':runQuery'),'the browser must not fetch the directory');
   documentReads.push(JSON.parse(options.body).structuredQuery.limit);
   return fetch(url,options);
-},true);
+};
+const web=repository(webFetch,true,session);
 await Promise.all([web.getCatalogPage(1),web.getCatalogPage(1)]);
 assert.deepEqual(documentReads,[20]);
 await web.getCatalogPage(1,'libro',0,true);
@@ -323,3 +327,11 @@ await web.getCatalogPage(3,'libro');
 assert.equal(pageCalls,4);
 assert.deepEqual(documentReads,[20,20,5],'recent documents from the same revision are shared by home and search');
 console.log('Browser pagination: homepage, search, next page, back and last page verified.');
+await repository(webFetch,true,session).getCatalogPage(1);
+assert.deepEqual(documentReads,[20,20,5],'same-tab reload reuses validated listings');
+revision='new-revision';
+await repository(webFetch,true,session).getCatalogPage(1);
+assert.deepEqual(documentReads,[20,20,5,20],'new revision refreshes the page');
+clock+=301000;
+await repository(webFetch,true,session).getCatalogPage(1);
+assert.deepEqual(documentReads,[20,20,5,20,20],'expired listings are refreshed');

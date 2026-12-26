@@ -102,6 +102,28 @@ const bookCache = new Map<string, { at: number; value: Book; revision?:string }>
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
 const storageKey = `catalog-directory-v2:${projectId}:${collection}:${indexCollection}`;
+// Only restore public listings after the Worker confirms the same revision.
+// Keep the original read time so repeated reloads never extend freshness.
+const listingKey = storageKey + ':listings-v1';
+function restoreListings(revision:string) {
+  try {
+    const rows = JSON.parse(sessionStorage.getItem(listingKey) || '[]');
+    if (!Array.isArray(rows)) return;
+    for (const row of rows.slice(-60)) {
+      const id = row?.value?.id;
+      const age = Date.now() - row?.at;
+      if (typeof id === 'string' && row.revision === revision && age >= 0 && age < CACHE_MS
+          && typeof row.value.title === 'string' && !bookCache.has(id)) bookCache.set(id,row);
+    }
+  } catch { /* Storage can be unavailable in private browsing. */ }
+}
+function saveListings(revision:string) {
+  try {
+    const rows = [...bookCache.values()].filter(row=>row.revision===revision && Date.now()-row.at<CACHE_MS);
+    sessionStorage.setItem(listingKey, JSON.stringify(rows.slice(-60)));
+  } catch { /* In-memory caching still works. */ }
+}
+
 let directory: Directory | null = null;
 const indexRequests = new Map<boolean, Promise<Directory>>();
 try { directory = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); } catch { /* private mode or damaged cache */ }
@@ -203,7 +225,7 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
 type WindowPage = ReturnType<typeof selectPage> & {preview?:BackupEntry[]};
 let pageApi: Promise<string>|undefined;
 let activeRevision='';
-async function pageFromServer(args:PageQuery, preview:boolean):Promise<WindowPage|null>{
+async function pageFromServer(args:PageQuery, preview:boolean, refresh=true):Promise<WindowPage|null>{
   if(typeof window==='undefined'||collection!=='books'||!projectId || (preview&&!import.meta.env.DEV))return null;
   try{
     pageApi ??= (async()=>{
@@ -227,6 +249,7 @@ async function pageFromServer(args:PageQuery, preview:boolean):Promise<WindowPag
       if(manifest.fields.revision?.stringValue!==result.revision.split(':').at(-1))return null;
     }
     if(activeRevision && activeRevision!==result.revision)pageCache.clear();
+    if (!activeRevision && !refresh && !preview && !args.query.trim()) restoreListings(result.revision);
     activeRevision=result.revision;
     return result;
   }catch(error){
@@ -239,7 +262,7 @@ async function pageFromServer(args:PageQuery, preview:boolean):Promise<WindowPag
 async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder, shelf: CatalogShelf, filters:CatalogFilters,likedIds:string[], backup = false): Promise<CatalogPage> {
   const args = {page,query,selection,order,shelf,filters,likedIds:likedIds.slice(0,20)};
   if (!backup && Date.now()<retryAt) throw new CatalogQuotaError();
-  const windowPage = await pageFromServer(args, backup);
+  const windowPage = await pageFromServer(args, backup, refresh);
   const liveSearch = Boolean(query.trim());
   const index = windowPage ? null : backup ? await getBackupDirectory() : await getDirectory(refresh || liveSearch, liveSearch);
   const {ids,page:current,total,variants,personalizedIds,catalogTotal,categories} = windowPage ?? selectPage(index!,args);
@@ -275,6 +298,7 @@ async function fetchPage(page: number, query: string, selection: number, refresh
         bookCache.set(book.id,{at:Date.now(),value:book,revision:windowPage?.revision});
       }
     }
+    if (windowPage && missing.length) saveListings(windowPage.revision);
     books = ids.flatMap(id => found.has(id) ? [found.get(id)!] : []);
   }
   return { books, backup, page: current, pageSize: 20, total, catalogTotal, categories,variants,personalizedIds };
