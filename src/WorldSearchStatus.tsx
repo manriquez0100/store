@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {worldSearchResults} from './services/worldSearch';
-import {searchTrackingLink,subscribeWorldSearch,takeSearchNotice,worldSearchStatus} from './services/worldSearch';
+import {searchTrackingLink,subscribeWorldSearch,takeSearchNotice,worldSearchStatus,cachedStatus,watchSearches} from './services/worldSearch';
 import type {QueuedSearch,SearchAccess,WorldSearch} from './services/worldSearch';
 import type {Book} from './types';
 import {enableSearchPush} from './services/searchPush';
@@ -12,28 +12,50 @@ import {WhatsAppIcon} from './WhatsAppIcon';
 import {WorldSearchList} from './WorldSearchList';
 const labels={pendiente:'Solicitud guardada',iniciando:'Preparando búsqueda',en_proceso:'Buscando en librerías del mundo',terminado:'Búsqueda concluida',revision:'Sin ejemplares confirmados',error:'Requiere atención',cancelado:'Solicitud cancelada'};
 export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;initial?:QueuedSearch|null;onBooks?:(books:Book[],query:string)=>void}){
-  const [row,setRow]=useState<WorldSearch|null>(initial||null),[error,setError]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[saving,setSaving]=useState(false),[copied,setCopied]=useState(false),[pushBusy,setPushBusy]=useState(false),[pushEnabled,setPushEnabled]=useState(false),[noticeOpen,setNoticeOpen]=useState(false),[recommendations,setRecommendations]=useState<Book[]>([]);
+  const [row,setRow]=useState<WorldSearch|null>(()=>cachedStatus(access)||initial||null),[error,setError]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[saving,setSaving]=useState(false),[copied,setCopied]=useState(false),[pushBusy,setPushBusy]=useState(false),[pushEnabled,setPushEnabled]=useState(false),[noticeOpen,setNoticeOpen]=useState(false),[recommendations,setRecommendations]=useState<Book[]>([]);
   const noticeDialog=useRef<HTMLDialogElement>(null);
   const bookCallback=useRef(onBooks);bookCallback.current=onBooks;const shown=useRef<string|null>(null);
-  useEffect(()=>{setRow(initial||null);shown.current=null;setError('');},[access.requestId]);
+  const watcher=useRef<ReturnType<typeof watchSearches>|null>(null);
+  const [refreshing,setRefreshing]=useState(false);
+  const [resultError,setResultError]=useState('');
+  const [attempt,setAttempt]=useState(0);
   useEffect(()=>{if(takeSearchNotice(access.requestId))setNoticeOpen(true);},[access.requestId]);
   useEffect(()=>{if(!noticeOpen)return;const dialog=noticeDialog.current,previous=document.activeElement as HTMLElement|null;dialog?.showModal();return()=>{dialog?.close();previous?.focus();};},[noticeOpen]);
   const waiting=!!row&&['pendiente','iniciando','en_proceso'].includes(row.status);
   useEffect(()=>{if(!waiting)return;let live=true;getCatalogRecommendations('').then(books=>{if(live)setRecommendations(books);}).catch(()=>{});return()=>{live=false;};},[waiting,access.requestId]);
   useEffect(()=>{
-    let live=true,timer:ReturnType<typeof setTimeout>;
-    async function poll(){
-      if(document.visibilityState==='hidden'){timer=setTimeout(poll,30000);return;}
-      try{
-        const next=await worldSearchStatus(access);if(!live)return;setRow(next);setError('');
-        const ids=next.resultIds||[],key=ids.join(',');
-        if(key!==shown.current){const {books}=ids.length?await worldSearchResults(access):{books:[]};if(!live)return;shown.current=key;bookCallback.current?.(books,next.query);}
-        if(['pendiente','iniciando','en_proceso','revision'].includes(next.status))timer=setTimeout(poll,next.status==='en_proceso'?20000:next.status==='revision'?180000:60000);
-      }catch(cause){if(live){setError((cause as Error).message);timer=setTimeout(poll,30000);}}
-    }
-    void poll();return()=>{live=false;clearTimeout(timer);};
+    const watch=watchSearches({current:access,onRow:next=>{setRow(next);setError('');},onError:cause=>setError(cause.message)});
+    watcher.current=watch;
+    return watch.stop;
   },[access.requestId,access.token]);
-  async function save(event:React.FormEvent){event.preventDefault();setSaving(true);setError('');try{setRow(await subscribeWorldSearch(access,phone,consent));setPhone('');setNoticeOpen(false);}catch(cause){setError((cause as Error).message);}finally{setSaving(false);}}
+  const resultKey=row?.resultIds?.join(',');
+  useEffect(()=>{
+    if(!row||resultKey===undefined||shown.current===resultKey)return;
+    let live=true;
+    const query=row.query;
+    async function load(){
+      try{
+        const {books}=resultKey?await worldSearchResults(access):{books:[]};
+        if(!live)return;
+        shown.current=resultKey!;setResultError('');bookCallback.current?.(books,query);
+      }catch(cause){if(live)setResultError((cause as Error).message);}
+    }
+    function start(){
+      if(document.visibilityState==='hidden')return;
+      document.removeEventListener('visibilitychange',start);
+      void load();
+    }
+    document.addEventListener('visibilitychange',start);
+    start();
+    return()=>{live=false;document.removeEventListener('visibilitychange',start);};
+  },[access.requestId,access.token,resultKey,attempt,row?.query]);
+  async function refresh(){
+    setRefreshing(true);
+    try{setRow(await worldSearchStatus(access));setError('');setAttempt(n=>n+1);}
+    catch(cause){setError((cause as Error).message);}
+    finally{setRefreshing(false);watcher.current?.schedule();}
+  }
+  async function save(event:React.FormEvent){event.preventDefault();setSaving(true);setError('');try{setRow(await subscribeWorldSearch(access,phone,consent));watcher.current?.schedule();setPhone('');setNoticeOpen(false);}catch(cause){setError((cause as Error).message);}finally{setSaving(false);}}
   async function notify(){setPushBusy(true);setError('');try{await enableSearchPush(access);setPushEnabled(true);setNoticeOpen(false);}catch(cause){setError((cause as Error).message);}finally{setPushBusy(false);}}
   async function copyLink(){try{if(!navigator.clipboard?.writeText)throw new Error();await navigator.clipboard.writeText(link);setCopied(true);}catch{setError('Selecciona el enlace para copiarlo.');}}
   const link=searchTrackingLink(access);
@@ -48,6 +70,8 @@ export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;
     </>}
     {waiting&&<section className="world-waiting-books" aria-labelledby="world-waiting-books-title"><div><p className="eyebrow">Para seguir explorando</p><h3 id="world-waiting-books-title">Mientras esperas, te recomendamos algo…</h3><p>Estos libros del catálogo pueden acompañarte mientras atendemos tu solicitud.</p></div>{recommendations.length>0&&<div className="world-waiting-grid">{recommendations.map(book=><a key={book.id} href={bookPath(book.id)} className="world-waiting-book"><span className="world-waiting-cover">LBM{book.imageUrl&&<img src={book.imageUrl} alt={`Portada de ${book.title}`} loading="lazy" onError={event=>{event.currentTarget.hidden=true;}}/>}</span><strong>{book.title}</strong><small>{book.author}</small><span>Ver libro ↗</span></a>)}</div>}<a className="world-waiting-catalog" href="/#catalogo">Explorar todo el catálogo →</a></section>}
     {row&&['terminado','revision'].includes(row.status)&&<div className="world-search-help"><div><strong>¿No encontraste lo que buscabas?</strong><p>Cuéntanos qué edición, idioma o detalle necesitas y seguimos buscando contigo.</p></div><a href={contactLink(`Hola, busqué «${row.query}» en su librería y quisiera ayuda para encontrar el ejemplar que necesito.`)} target="_blank" rel="noreferrer"><WhatsAppIcon/> Mándanos un WhatsApp ↗</a></div>}
+    <div className="world-search-list-actions"><button type="button" disabled={refreshing} onClick={()=>void refresh()}>{refreshing?'Actualizando…':'Actualizar esta búsqueda'}</button></div>
+    {resultError&&<p role="alert">{resultError} <button type="button" onClick={()=>setAttempt(n=>n+1)}>Reintentar resultados</button></p>}
     <div className="world-status-link"><label>Tu enlace privado de seguimiento<input readOnly value={link} onFocus={event=>event.target.select()}/></label><button type="button" onClick={()=>void copyLink()}>{copied?'Enlace copiado':'Copiar enlace'}</button></div>
     <p className="world-privacy">Guárdalo para volver desde cualquier dispositivo. Quien tenga este enlace puede consultar esta búsqueda; no muestra tu teléfono ni otros datos de contacto.</p>
     <div className="world-push"><button type="button" disabled={pushBusy||pushEnabled} onClick={()=>void notify()}>{pushEnabled?'🔔 Aviso activado':pushBusy?'Activando aviso…':'🔔 Avisarme cuando termine la búsqueda'}</button><small>Con tu permiso, recibirás un aviso de esta búsqueda en este dispositivo. En iPhone, agrega la tienda a la pantalla de inicio.</small></div>

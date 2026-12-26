@@ -1,4 +1,5 @@
-export type SavedWorldSearch={requestId:string;token:string;query:string;addedAt:number};
+import type {WorldSearch} from './worldSearch';
+export type SavedWorldSearch={requestId:string;token:string;query:string;addedAt:number;lastCheckedAt?:number}&Partial<WorldSearch>;
 type SearchAccess=Pick<SavedWorldSearch,'requestId'|'token'|'query'>;
 const searchListKey='world-search-list:v1';
 
@@ -22,12 +23,12 @@ export function readSavedWorldSearches():SavedWorldSearch[]{
   }catch{return [];}
 }
 
-export function saveWorldSearchAccess(access:SearchAccess):void{
+export function saveWorldSearchAccess(access:SearchAccess & Partial<SavedWorldSearch>):void{
   if(!validSearchAccess(access))return;
   try{
     const rows=readSavedWorldSearches();
     const prior=rows.find(row=>row.requestId===access.requestId);
-    const next={...access,addedAt:prior?.addedAt||Date.now()};
+    const next={...(prior?.token===access.token?prior:{}),...access,addedAt:prior?.addedAt||Date.now()};
     localStorage.setItem(searchListKey,JSON.stringify([next,...rows.filter(row=>row.requestId!==next.requestId)]));
   }catch{/* The private link remains usable without browser storage. */}
 }

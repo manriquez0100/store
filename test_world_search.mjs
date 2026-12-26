@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';import ts from 'typescript';import {webcrypto} from 'node:crypto';
+const history=await import('./src/services/worldSearchHistory.ts');
 const storage=new Map(),calls=[],events=[],actions=[],exports={};
 const location={origin:'https://shop.example.test',hash:''};let reject=false;
 const source=readFileSync('src/services/worldSearch.ts','utf8').replaceAll('import.meta.env.DEV','true').replaceAll('import.meta.env.VITE_FIREBASE_PROJECT_ID',"'fixture'");
-vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,URLSearchParams,crypto:webcrypto,Date,AbortSignal,location,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},require:path=>path==='./deepSearch'?{identity:async()=>({idToken:'fixture-token'})}:path==='./catalogAnalytics'?{trackCatalogEvent:event=>events.push(event)}:{trackStoreAction:(action,body)=>actions.push({action,body})},fetch:async(url,options)=>{
+vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,URL,URLSearchParams,crypto:webcrypto,Date,AbortSignal,location,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},document:{visibilityState:'visible'},require:path=>path==='./worldSearchHistory'?history:path==='./deepSearch'?{identity:async()=>({idToken:'fixture-token'})}:path==='./catalogAnalytics'?{trackCatalogEvent:event=>events.push(event)}:{trackStoreAction:(action,body)=>actions.push({action,body})},fetch:async(url,options)=>{
  const body=JSON.parse(options.body);calls.push({url,body,headers:options.headers});
  if(url.endsWith('/requests'))return {ok:!reject,json:async()=>reject?{detail:'Cuota agotada'}:{requestId:body.attemptId,query:body.query,token:'a'.repeat(64),status:'pendiente',resultIds:[]}};
  return {ok:true,json:async()=>({requestId:body.requestId,query:'Libro raro',status:'terminado',resultIds:[]})};
