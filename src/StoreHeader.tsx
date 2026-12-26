@@ -46,7 +46,7 @@ function SearchStats() {
       }));
     }
     void update();
-    const timer = setInterval(update, 65000);
+    const timer = setInterval(update, 15 * 60_000);
     document.addEventListener('visibilitychange', update);
     return () => {
       live = false;

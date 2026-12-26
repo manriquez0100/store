@@ -43,14 +43,17 @@ async function fetch(url, options) {
   } else value = { name: `books/${url.split('/').at(-1)}`, ...document(detailData) };
   return { ok: true, json: async () => value };
 }
-function repository(fetchImpl = fetch) {
+function repository(fetchImpl = fetch, browser = false) {
   const exports = {};
-  vm.runInNewContext(compiled, { exports, Date: ClockDate, URLSearchParams, AbortSignal, fetch: fetchImpl, localStorage: storage,
-    require: name => name.includes('promotionPrice') ? promotions : name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : searchHelpers });
+  vm.runInNewContext(compiled, { exports, Date: ClockDate, URL, window:browser?{}:undefined, URLSearchParams, AbortSignal, fetch: fetchImpl, localStorage: storage,
+    require: name => name.includes('catalogSelection') ? selection : name.includes('promotionPrice') ? promotions : name.includes('mockBooks') ? { mockBooks: [] } : name.includes('bookSource') ? sourceHelpers : searchHelpers });
   return exports;
 }
 const sourceHelpers = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./src/services/bookSource.ts', import.meta.url), 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {exports:sourceHelpers,URL});
+const selection = {};
+vm.runInNewContext(ts.transpileModule(readFileSync('./src/services/catalogSelection.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
+ {exports:selection, require:name=>name.includes('promotionPrice')?promotions:name.includes('bookSource')?sourceHelpers:searchHelpers});
 const repo = repository();
 const [first, same] = await Promise.all([repo.getCatalogPage(1), repo.getCatalogPage(1)]);
 assert.equal(first.books.length, 20);
@@ -296,3 +299,27 @@ calls = [];
 await indexed.getCatalogPage(1,'libro');
 assert.deepEqual(calls.map(call => call.url.split('/').at(-1)), ['manifest', 'documents:runQuery']);
 console.log('Quota fallback, recovery, checkout isolation and immutable index reuse passed.');
+
+let pageCalls=0;
+const documentReads=[];
+const web=repository(async (url,options)=>{
+  if(url==='/payments-config.json')return {json:async()=>({projectId:'test',apiBase:'https://fixture.workers.dev'})};
+  if(url==='https://fixture.workers.dev/storefront/catalog'){
+    const {page}=JSON.parse(options.body);
+    pageCalls++;
+    return {ok:true,json:async()=>({ids:ids.slice((page-1)*20,page*20),page,total:ids.length,
+      catalogTotal:ids.length,revision:'v1',categories:[],personalizedIds:[],variants:{}})};
+  }
+  assert.ok(url.endsWith(':runQuery'),'the browser must not fetch the directory');
+  documentReads.push(JSON.parse(options.body).structuredQuery.limit);
+  return fetch(url,options);
+},true);
+await Promise.all([web.getCatalogPage(1),web.getCatalogPage(1)]);
+assert.deepEqual(documentReads,[20]);
+await web.getCatalogPage(1,'libro',0,true);
+await web.getCatalogPage(2,'libro');
+await web.getCatalogPage(1,'libro');
+await web.getCatalogPage(3,'libro');
+assert.equal(pageCalls,4);
+assert.deepEqual(documentReads,[20,20,5],'recent documents from the same revision are shared by home and search');
+console.log('Browser pagination: homepage, search, next page, back and last page verified.');

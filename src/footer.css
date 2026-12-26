@@ -6,6 +6,9 @@
   text-align: left;
   font: 400 13px/1.7 Manrope, Arial, sans-serif;
 }
+.developer-analytics-control{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1200px;margin:18px auto;padding:12px 16px;border:1px solid currentColor;border-radius:10px;font-size:12px}
+.developer-analytics-control label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.developer-analytics-control input{width:18px;height:18px;accent-color:#178b66}
 .footer-content {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, .85fr);

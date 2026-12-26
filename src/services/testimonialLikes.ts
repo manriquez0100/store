@@ -13,10 +13,17 @@ async function base(){
   return basePromise;
 }
 
-export async function readTestimonialLikes(){
-  const response=await fetch(await base()+'/testimonials/likes');
-  if(!response.ok)throw Error('No se pudieron consultar los me gusta.');
-  return (await response.json()).counts as Record<string,number>;
+let likes:Promise<Record<string,number>>|undefined;
+let expires=0;
+export function readTestimonialLikes(){
+  if(likes&&Date.now()<expires)return likes;
+  expires=Date.now()+5*60_000;
+  likes=(async()=>{
+    const response=await fetch(await base()+'/testimonials/likes');
+    if(!response.ok)throw Error('No se pudieron consultar los me gusta.');
+    return (await response.json()).counts as Record<string,number>;
+  })().catch(error=>{likes=undefined;throw error;});
+  return likes;
 }
 
 export async function likeTestimonial(id:string){
@@ -25,4 +32,5 @@ export async function likeTestimonial(id:string){
     method:'POST',headers:{Authorization:'Bearer '+session.idToken}
   });
   if(!response.ok)throw Error('No se pudo guardar tu me gusta. Inténtalo de nuevo.');
+  likes=undefined;
 }

@@ -1,4 +1,5 @@
 import {identity} from './deepSearch';
+import {analyticsScope,developerSessionToken} from './developerAnalytics';
 const project=import.meta.env.VITE_FIREBASE_PROJECT_ID;
 let endpoint:Promise<string>|undefined;
 async function analyticsEndpoint(){
@@ -12,8 +13,10 @@ async function analyticsEndpoint(){
   return endpoint;
 }
 export async function postCatalogAnalytics(path:'/catalog/events'|'/catalog/activity',data:unknown){
+  const scope=analyticsScope();
+  if(!scope)return true;
   const [base,session]=await Promise.all([analyticsEndpoint(),identity()]);
-  const body=JSON.stringify(data);
+  const body=JSON.stringify(scope==='developer'?{...(data as object),scope,developerSession:developerSessionToken()}:data);
   for(let attempt=0;attempt<2;attempt++){
     try{
       const response=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.idToken},body,signal:AbortSignal.timeout(8000),keepalive:true});
@@ -24,6 +27,7 @@ export async function postCatalogAnalytics(path:'/catalog/events'|'/catalog/acti
   return false;
 }
 export function trackCatalogEvent(event:{kind:'view';bookId:string}|{kind:'search';query:string;origin?:'catalog'|'deep';outcome?:'accepted'|'rejected'}){
+  if(!analyticsScope())return;
   const eventId=crypto.randomUUID();
   void (async()=>{
     await postCatalogAnalytics('/catalog/events',{...event,eventId});

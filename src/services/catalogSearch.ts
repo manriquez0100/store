@@ -2,7 +2,7 @@ import type { Book } from '../types';
 
 export function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('es-MX').replace(/[^a-z0-9]+/g, ' ').trim();
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
 const join = (parts: (string | undefined)[]) => parts.filter(Boolean).join(' ');

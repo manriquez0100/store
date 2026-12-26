@@ -1,7 +1,10 @@
-import { applyPromotion, retailPrice, CHRISTMAS_ID } from './promotionPrice';
+import { selectPage, matchesShelf, comparePrices, matchesFilters, editionKey } from './catalogSelection';
+import type { IndexEntry, Directory, PageQuery, CatalogOrder, CatalogShelf, CatalogFilters } from './catalogSelection';
+export type { CatalogOrder, CatalogShelf, CatalogFilters } from './catalogSelection';
+import { applyPromotion, CHRISTMAS_ID } from './promotionPrice';
 import { mockBooks } from '../data/mockBooks';
 import type { Book } from '../types';
-import { bookSearchText, catalogMatcher, normalizeSearch } from './catalogSearch';
+import { bookSearchText, catalogMatcher } from './catalogSearch';
 import { bookSource, bookSourcePriority } from './bookSource';
 
 // Firebase is the normal catalog source.  Mocks remain available only while
@@ -90,62 +93,14 @@ export type CatalogPage = {
   page: number; pageSize: number; categories: string[]; variants?: Record<string, number>; personalizedIds?: string[];
 };
 
-export type CatalogOrder = 'relevance' | 'price-asc' | 'price-desc';
-export type CatalogShelf = 'all' | 'specialist' | 'first-editions' | 'rare';
-export type CatalogFilters = {language?:'es'|'en';condition?:'new'|'used';edition?:'first'|'identified';author?:string;publisher?:string;groupEditions?:boolean};
-
-function matchesShelf(entry: IndexEntry, shelf: CatalogShelf) {
-  if(shelf==='rare')return ['abebooks','tobeiradeoza','patricksrarebooks'].includes(bookSource(entry.source).id);
-  if (shelf === 'first-editions') return entry.firstEdition === true;
-  if (shelf === 'specialist') return ['abebooks', 'tobeiradeoza'].includes(entry.source ?? '') || entry.firstEdition === true;
-  return true;
-}
-
-function comparePrices(a: number | undefined, b: number | undefined, order: CatalogOrder) {
-  const hasA = Number.isFinite(a) && a! > 0;
-  const hasB = Number.isFinite(b) && b! > 0;
-  // Unquoted prices belong at the end in both directions.
-  if (hasA !== hasB) return hasA ? -1 : 1;
-  if (!hasA) return 0;
-  return order === 'price-desc' ? b! - a! : a! - b!;
-}
-
 const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const collection = import.meta.env.VITE_FIRESTORE_COLLECTION ?? 'books';
 const indexCollection = import.meta.env.VITE_FIREBASE_PUBLIC_INDEX_COLLECTION ?? 'catalog_public_index';
 const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
 const pageCache = new Map<string, { at: number; value: CatalogPage }>();
-const bookCache = new Map<string, { at: number; value: Book }>();
+const bookCache = new Map<string, { at: number; value: Book; revision?:string }>();
 const inFlight = new Map<string, Promise<CatalogPage>>();
 const CACHE_MS = 5 * 60 * 1000;
-type IndexEntry = { title: string; text?: string; category: string; price?: number; source?: string; firstEdition?: boolean; author?:string;publisher?:string;edition?:string;condition?:string;language?:string;isbn?:string; retailRegularPrice?:number;retailOfferPrice?:number;retailOfferStartedAt?:string;retailOfferExpiresAt?:string };
-function editionKey(entry:IndexEntry){
-  const title=normalizeSearch(entry.title).replace(/^(?:el|la|los|las|un|una|the|a|an) /,'');
-  const author=normalizeSearch(entry.author||'');
-  return title && author && !/^(autor no disponible|unknown)$/.test(author) ? `${title}|${author}` : '';
-}
-function matchesFilters(entry:IndexEntry,filter:CatalogFilters){
-  const language=normalizeSearch(entry.language||'');
-  const condition=normalizeSearch(entry.condition||'');
-  return (!filter.language || (filter.language==='es'? /^(es|espanol|castellano|spanish)$/.test(language):/^(en|ingles|english)$/.test(language)))
-    && (!filter.condition || (filter.condition==='new'?/^(nuevo|nueva|new)$/.test(condition):/^(usado|usada|used|segunda mano)/.test(condition)))
-    && (!filter.edition || (filter.edition==='first'?entry.firstEdition===true:Boolean(entry.edition)||entry.firstEdition===true))
-    && (!filter.author || normalizeSearch(entry.author||'')===normalizeSearch(filter.author))
-    && (!filter.publisher || normalizeSearch(entry.publisher||'')===normalizeSearch(filter.publisher));
-}
-const genericTopics=new Set(['libro','libros','edicion','edition','tapa','blanda','dura','coleccion','historia','book']);
-function likedScore(candidate:IndexEntry,liked:IndexEntry){
-  const author=normalizeSearch(candidate.author||'');
-  const likedAuthor=normalizeSearch(liked.author||'');
-  if(author&&likedAuthor&&author===likedAuthor&&!/^(unknown author|autor no disponible)$/.test(author))return 12;
-  const category=normalizeSearch(candidate.category||'');
-  const likedCategory=normalizeSearch(liked.category||'');
-  if(category&&category===likedCategory&&!/^(libros|catalogo|libros seleccionados)$/.test(category))return 6;
-  const terms=new Set(normalizeSearch(liked.title).split(' ').filter(word=>word.length>=5&&!genericTopics.has(word)));
-  return normalizeSearch(candidate.title).split(' ').some(word=>terms.has(word))?3:0;
-}
-type Directory = { at: number; revision: string; total: number; categories: string[];
-  buckets: Record<string, Record<string, IndexEntry>> };
 const storageKey = `catalog-directory-v2:${projectId}:${collection}:${indexCollection}`;
 let directory: Directory | null = null;
 const indexRequests = new Map<boolean, Promise<Directory>>();
@@ -161,6 +116,7 @@ class CatalogQuotaError extends Error {
   constructor() { super('El catálogo en vivo está temporalmente ocupado. Inténtalo más tarde.'); }
 }
 let retryAt = 0;
+const previewCache=new Map<string,Book>();
 let backupRequest: Promise<Directory> | undefined;
 type BackupEntry = IndexEntry & { imageUrl?: string; format?: string };
 
@@ -244,108 +200,92 @@ async function getDirectory(refresh: boolean, liveSearch = false): Promise<Direc
   try { return await loading; } finally { indexRequests.delete(liveSearch); }
 }
 
+type WindowPage = ReturnType<typeof selectPage> & {preview?:BackupEntry[]};
+let pageApi: Promise<string>|undefined;
+let activeRevision='';
+async function pageFromServer(args:PageQuery, preview:boolean):Promise<WindowPage|null>{
+  if(typeof window==='undefined'||collection!=='books'||!projectId || (preview&&!import.meta.env.DEV))return null;
+  try{
+    pageApi ??= (async()=>{
+      if(import.meta.env.DEV)return '/local-catalog/page';
+      const config=await (await fetch('/payments-config.json',{signal:AbortSignal.timeout(5000)})).json();
+      const host=new URL(config.apiBase);
+      if(config.projectId!==projectId || host.protocol!=='https:' || !host.hostname.endsWith('.workers.dev'))throw new Error();
+      return host.origin+'/storefront/catalog';
+    })();
+    const response=await fetch(await pageApi,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...args,preview}),signal:AbortSignal.timeout(18000),cache:'no-store'});
+    if(response.status===429){retryAt=Date.now()+60000;throw new CatalogQuotaError();}
+    if(!response.ok)return null;
+    const result=await response.json();
+    if(!Array.isArray(result.ids)||result.ids.length>20||result.ids.some((id:unknown)=>typeof id!=='string'||!id||id.includes('/'))||
+       !Number.isInteger(result.total)||result.total<0||typeof result.revision!=='string'||!result.revision||
+       (preview && result.preview?.length!==result.ids.length))return null;
+    // A local mirror miss cannot authorize a worldwide search on its own.
+    if(import.meta.env.DEV && args.query && !result.total && !preview) {
+      const manifest=await request(`${base}/${indexCollection}/manifest`) as {fields:FirestoreValue};
+      if(manifest.fields.revision?.stringValue!==result.revision.split(':').at(-1))return null;
+    }
+    if(activeRevision && activeRevision!==result.revision)pageCache.clear();
+    activeRevision=result.revision;
+    return result;
+  }catch(error){
+    if(error instanceof CatalogQuotaError)throw error;
+    pageApi=undefined;
+    return null; // backward compatibility with the previous Worker
+  }
+}
+
 async function fetchPage(page: number, query: string, selection: number, refresh: boolean, order: CatalogOrder, shelf: CatalogShelf, filters:CatalogFilters,likedIds:string[], backup = false): Promise<CatalogPage> {
+  const args = {page,query,selection,order,shelf,filters,likedIds:likedIds.slice(0,20)};
+  if (!backup && Date.now()<retryAt) throw new CatalogQuotaError();
+  const windowPage = await pageFromServer(args, backup);
   const liveSearch = Boolean(query.trim());
-  const index = backup ? await getBackupDirectory() : await getDirectory(refresh || liveSearch, liveSearch);
-  const relevance = catalogMatcher(query);
-  const rank = (id: string) => {
-    let n = selection | 0;
-    for (let i = 0; i < id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
-    n = Math.imul(n ^ (n >>> 16), 2246822507);
-    return (n ^ (n >>> 13)) >>> 0;
-  };
-  const matches = Object.entries(index.buckets).flatMap(([, entries]) => Object.entries(entries))
-    .filter(([, entry]) => matchesShelf(entry, shelf) && matchesFilters(entry,filters))
-    .map(([id, entry]) => [id, entry, relevance(entry)] as const)
-    .filter(([, , score]) => score > 0)
-    .sort(([idA, a, scoreA], [idB, b, scoreB]) => order === 'relevance'
-      ? (liveSearch ? scoreB - scoreA : 0)
-        || (liveSearch && shelf === 'all' ? bookSourcePriority(a.source) - bookSourcePriority(b.source) : 0)
-        || (shelf === 'rare' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) || a.title.localeCompare(b.title, 'es') : 0)
-        || (shelf === 'specialist' ? Number(b.firstEdition === true) - Number(a.firstEdition === true) : 0)
-        || (!liveSearch && selection ? rank(idA) - rank(idB) : 0) || idA.localeCompare(idB)
-      : comparePrices(retailPrice(a), retailPrice(b), order) || idA.localeCompare(idB));
-  if (shelf === 'rare' && order === 'relevance') {
-    // Represent each specialist source without allowing an off-topic title
-    // from another source to jump ahead of a better match.
-    const groups = new Map<number, typeof matches>();
-    for (const match of matches) {
-      const score = match[2];
-      const group = groups.get(score) ?? [];
-      group.push(match);
-      groups.set(score, group);
-    }
-    const interleaved: typeof matches = [];
-    for (const group of groups.values()) {
-      const sources = ['abebooks', 'tobeiradeoza', 'patricksrarebooks'].map(id =>
-        group.filter(([, entry]) => bookSource(entry.source).id === id));
-      const last = Math.max(...sources.map(entries=>entries.length));
-      for (let offset = 0; offset < last; offset++) {
-        for (const sourceBooks of sources) if (offset < sourceBooks.length) interleaved.push(sourceBooks[offset]);
-      }
-    }
-    matches.splice(0, matches.length, ...interleaved);
-  }
-  const variants:Record<string,number>={};
-  if(filters.groupEditions && liveSearch){
-    const counts=new Map<string,number>();
-    for(const [,entry] of matches){const key=editionKey(entry);if(key)counts.set(key,(counts.get(key)||0)+1);}
-    const seen=new Set<string>();
-    const grouped=matches.filter(([id,entry])=>{
-      const key=editionKey(entry);if(!key)return true;
-      if(seen.has(key))return false;
-      seen.add(key);variants[id]=counts.get(key)||1;return true;
-    });
-    matches.splice(0,matches.length,...grouped);
-  }
-  const personalizedIds:string[]=[];
-  if(likedIds.length&&!liveSearch&&page===1&&shelf==='all'&&order==='relevance'){
-    const liked=likedIds.slice(0,20).flatMap(id=>{
-      const entry=Object.values(index.buckets).map(bucket=>bucket[id]).find(Boolean);
-      return entry?[entry]:[];
-    });
-    if(liked.length){
-      const saved=new Set(likedIds);
-      const ranked=matches.filter(([id])=>!saved.has(id)).map(match=>({match,score:Math.max(...liked.map(entry=>likedScore(match[1],entry)))}))
-        .filter(row=>row.score>0).sort((a,b)=>b.score-a.score||rank(a.match[0])-rank(b.match[0]));
-      const picks=ranked.slice(0,6).map(row=>row.match);
-      personalizedIds.push(...picks.map(([id])=>id));
-      if(picks.length){
-        const picked=new Set(personalizedIds);
-        matches.splice(0,matches.length,...picks,...matches.filter(([id])=>!picked.has(id)));
-      }
-    }
-  }
-  const current = Math.min(Math.max(page, 1), Math.max(1, Math.ceil(matches.length / 20)));
-  const ids = matches.slice((current - 1) * 20, current * 20).map(([id]) => id);
+  const index = windowPage ? null : backup ? await getBackupDirectory() : await getDirectory(refresh || liveSearch, liveSearch);
+  const {ids,page:current,total,variants,personalizedIds,catalogTotal,categories} = windowPage ?? selectPage(index!,args);
   let books: Book[] = [];
   if (backup) {
-    books = ids.map(id => backupBook(id, index.buckets.backup[id]));
+    books = ids.map((id,i) => backupBook(id, windowPage?.preview?.[i] ?? index!.buckets.backup[id]));
+    for(const book of books)previewCache.set(book.id,book);
+    while(previewCache.size>120)previewCache.delete(previewCache.keys().next().value!);
   } else if (ids.length) {
-    // IN on document references reads only these twenty documents. No offset,
-    // preceding pages, catalog download, or Python API is involved.
-    const rows = await request(`${base}:runQuery`, { structuredQuery: {
-      from: [{ collectionId: collection }], limit: ids.length,
-      where: { fieldFilter: { field: { fieldPath: '__name__' }, op: 'IN', value: {
-        arrayValue: { values: ids.map(id => ({ referenceValue: `${base.replace('https://firestore.googleapis.com/v1/', '')}/${collection}/${id}` })) },
-      } } },
-    } }) as { document?: { name: string; fields: FirestoreValue } }[];
-    const found = new Map(rows.filter(row => row.document).map(row => {
-      const book = mapFirestoreBook(row.document!);
-      return [book.id, book] as const;
-    }));
+    const found = new Map<string, Book>();
+    if (windowPage) {
+      for (const id of ids) {
+        const cached = bookCache.get(id);
+        if (cached?.revision === windowPage.revision && Date.now()-cached.at<CACHE_MS)
+          found.set(id, applyPromotion(cached.value));
+      }
+    }
+    const missing=ids.filter(id=>!found.has(id));
+    if(missing.length) {
+      // IN on document references reads only these twenty documents. No offset,
+      // preceding pages, catalog download, or Python API is involved.
+      const rows = await request(`${base}:runQuery`, { structuredQuery: {
+        from: [{ collectionId: collection }], limit: missing.length,
+        where: { fieldFilter: { field: { fieldPath: '__name__' }, op: 'IN', value: {
+          arrayValue: { values: missing.map(id => ({ referenceValue: `${base.replace('https://firestore.googleapis.com/v1/', '')}/${collection}/${id}` })) },
+        } } },
+      } }) as { document?: { name: string; fields: FirestoreValue } }[];
+      for (const row of rows) {
+        if(!row.document) continue;
+        const book = mapFirestoreBook(row.document);
+        if(!missing.includes(book.id)) continue;
+        found.set(book.id,book);
+        bookCache.set(book.id,{at:Date.now(),value:book,revision:windowPage?.revision});
+      }
+    }
     books = ids.flatMap(id => found.has(id) ? [found.get(id)!] : []);
   }
-  return { books, backup, page: current, pageSize: 20, total: matches.length, catalogTotal: index.total, categories: index.categories,variants,personalizedIds };
+  return { books, backup, page: current, pageSize: 20, total, catalogTotal, categories,variants,personalizedIds };
 }
 
 export async function getCatalogPage(page: number, query = '', selection = 0, refresh = false, order: CatalogOrder = 'relevance', shelf: CatalogShelf = 'all',filters:CatalogFilters={},likedIds:string[]=[]): Promise<CatalogPage> {
   const params = new URLSearchParams({ page: String(page), query: query.trim(), selection: String(selection), order, shelf, filters:JSON.stringify(filters), liked:likedIds.join(',') });
   const key = params.toString();
   const cached = pageCache.get(key);
-  // Search results, including empty results, always come from a live Firebase
-  // request. Cache is reserved for browsing the home catalog without a query.
-  if (!query.trim() && !refresh && cached && Date.now() - cached.at < CACHE_MS) return {...cached.value,books:cached.value.books.map(book=>applyPromotion(book))};
+  // Explicit searches and empty results always recheck the index. Back/next reuse recent nonempty pages.
+  if ((!query.trim() || (cached?.value.total && typeof window !== 'undefined')) && !refresh && cached && Date.now() - cached.at < CACHE_MS) return {...cached.value,books:cached.value.books.map(book=>applyPromotion(book))};
   const pending = inFlight.get(key);
   if (pending) return pending;
   const loading = (async () => {
@@ -373,7 +313,8 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
         return fetchPage(page, query, selection, refresh, order, shelf, filters, likedIds, true);
       }
     }
-    for (const book of result.books) bookCache.set(book.id, { at: Date.now(), value: book });
+    if(source==='mock')for(const book of result.books)bookCache.set(book.id,{at:Date.now(),value:book});
+    while (bookCache.size>240) bookCache.delete(bookCache.keys().next().value!);
     pageCache.delete(key);
     pageCache.set(key, { at: Date.now(), value: result });
     while (pageCache.size > 50) pageCache.delete(pageCache.keys().next().value!);
@@ -386,9 +327,10 @@ export async function getCatalogPage(page: number, query = '', selection = 0, re
 export async function getCatalogVariants(book:Book):Promise<Book[]>{
   const key=editionKey(book);if(!key)return [];
   if(source==='mock')return mockBooks.filter(item=>item.id!==book.id&&editionKey(item)===key).slice(0,7);
-  const index=await getDirectory(false);
-  const ids=Object.values(index.buckets).flatMap(entries=>Object.entries(entries))
-    .filter(([id,entry])=>id!==book.id&&editionKey(entry)===key).slice(0,7).map(([id])=>id);
+  if(book.catalogBackup)return [];
+  const page=await pageFromServer({page:1,query:'',order:'price-asc',selection:0,shelf:'all',filters:{variantOf:book.id},likedIds:[]},false);
+  const ids=page ? page.ids.slice(0,7) : Object.values((await getDirectory(false)).buckets)
+    .flatMap(entries=>Object.entries(entries)).filter(([id,entry])=>id!==book.id&&editionKey(entry)===key).slice(0,7).map(([id])=>id);
   const loaded=await Promise.allSettled(ids.map(id=>getCatalogBook(id)));
   return loaded.flatMap(item=>item.status==='fulfilled'?[item.value]:[]);
 }
@@ -403,6 +345,8 @@ export async function getCatalogBook(id: string, refresh = false): Promise<Book>
   } catch (error) {
     // A checkout refresh must always verify the current live price.
     if (refresh || !(error instanceof CatalogQuotaError)) throw error;
+    const preview=previewCache.get(id);
+    if(preview)return preview;
     const { backup } = (await getBackupDirectory()).buckets;
     if (!Object.hasOwn(backup, id)) throw new Error('Esta ficha no está en la copia de respaldo. Vuelve a consultarla más tarde.');
     return backupBook(id, backup[id]);
@@ -414,8 +358,11 @@ export async function getCatalogBook(id: string, refresh = false): Promise<Book>
 
 export async function getCatalogRecommendations(excludeId: string): Promise<Book[]> {
   if (source === 'mock') return mockBooks.filter(book => book.id !== excludeId).sort(() => Math.random() - .5).slice(0, 4);
-  const index = await getDirectory(false);
-  const ids = Object.values(index.buckets).flatMap(entries => Object.keys(entries)).filter(id => id !== excludeId);
+  if(previewCache.has(excludeId) && Date.now()<retryAt)return [];
+  const page=await pageFromServer({page:1,query:'',order:'relevance',selection:Math.floor(Math.random()*0x7fffffff),
+    shelf:'all',filters:{},likedIds:[]},false);
+  const ids = (page?.ids ?? Object.values((await getDirectory(false)).buckets).flatMap(entries => Object.keys(entries)))
+    .filter(id => id !== excludeId);
   // A partial Fisher–Yates shuffle selects four titles without loading the catalog's book documents.
   for (let i = 0; i < Math.min(4, ids.length); i++) {
     const next = i + Math.floor(Math.random() * (ids.length - i));

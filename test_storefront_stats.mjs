@@ -15,7 +15,7 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
 const [first,second]=await Promise.all([exports.getStorefrontStats(),exports.getStorefrontStats()]);
 assert.equal(first.titlesFound,765);assert.equal(second.titlesFound,765);assert.equal(queries,1);assert.deepEqual(Object.keys(first),['titlesFound','booksReviewed','sellersConsulted','availableTitles','booksShipped']);assert.equal(first.booksReviewed,412000);assert.equal(first.sellersConsulted,493);assert.equal(first.availableTitles,61);assert.equal(first.booksShipped,13);
 await exports.getStorefrontStats();assert.equal(queries,1);
-clock+=60001;await exports.getStorefrontStats();assert.equal(queries,2);assert.equal(configReads,2);
-clock+=60001;responses.push({titlesFound:-1});assert.equal((await exports.getStorefrontStats()).titlesFound,null);
-clock+=60001;assert.equal((await exports.getStorefrontStats()).titlesFound,765,'new Firebase values are read after the bounded cache');
-console.log('Contador público: 750 + ventas, consultas acotadas, caché breve y privacidad verificados.');
+clock+=60001;await exports.getStorefrontStats();assert.equal(queries,1);clock+=840000;await exports.getStorefrontStats();assert.equal(queries,2);assert.equal(configReads,2);
+clock+=900001;responses.push({titlesFound:-1});assert.equal((await exports.getStorefrontStats()).titlesFound,null);
+clock+=900001;assert.equal((await exports.getStorefrontStats()).titlesFound,765,'new Firebase values are read after the bounded cache');
+console.log('Contador público: 750 + ventas, consultas acotadas, caché de 15 minutos y privacidad verificados.');

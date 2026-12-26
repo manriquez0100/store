@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "catalog:backup": "python scripts/export-backup.py",
+    "catalog:engine": "node scripts/build-catalog-engine.mjs",
     "build": "tsc && vite build && node scripts/build-seo.mjs",
     "preview": "vite preview",
     "test:cards": "node test_card_download.mjs && node test_export_covers.mjs && node test_book_card_image.mjs && node test_ticket_image.mjs && node test_export_contrast.mjs && node test_affiliate_card.mjs && node test_affiliate_photo.mjs",

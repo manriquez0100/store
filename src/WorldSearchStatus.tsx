@@ -28,7 +28,7 @@ export function WorldSearchStatus({access,initial,onBooks}:{access:SearchAccess;
         const next=await worldSearchStatus(access);if(!live)return;setRow(next);setError('');
         const ids=next.resultIds||[],key=ids.join(',');
         if(key!==shown.current){const {books}=ids.length?await worldSearchResults(access):{books:[]};if(!live)return;shown.current=key;bookCallback.current?.(books,next.query);}
-        if(['pendiente','iniciando','en_proceso','revision'].includes(next.status))timer=setTimeout(poll,next.status==='en_proceso'?8000:30000);
+        if(['pendiente','iniciando','en_proceso','revision'].includes(next.status))timer=setTimeout(poll,next.status==='en_proceso'?20000:next.status==='revision'?180000:60000);
       }catch(cause){if(live){setError((cause as Error).message);timer=setTimeout(poll,30000);}}
     }
     void poll();return()=>{live=false;clearTimeout(timer);};

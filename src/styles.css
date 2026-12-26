@@ -97,6 +97,7 @@
   grid-template-columns: minmax(220px, .8fr) minmax(320px, 1.5fr) minmax(265px, .9fr);
   align-items: start;
 }
+@media(max-width:600px){.detail-layout .detail-cover{order:1}.detail-layout .purchase-card{order:2}.detail-layout .detail-copy{order:3}}
 .detail-cover { width: 100%; max-width: 360px; }
 .detail-copy h1 { font-size: clamp(38px, 4vw, 60px); }
 .detail-copy h2 { margin: 12px 0 18px; }
