@@ -7,9 +7,12 @@ export function mexicoDate(clock = new Date()): string {
 export function withDeliveryBase<T extends {deliveryBaseDate?:string}>(book:T, clock=new Date()) {
   return {...book,deliveryBaseDate:book.deliveryBaseDate||mexicoDate(clock)};
 }
+// Add the handling time once, at quote time. Keep supplier values unchanged.
+const earliestExtra=2,latestExtra=3;
 export function deliveryEstimate(value:string|undefined, baseDay=mexicoDate()):string {
   const raw=value?.trim();
   if(!raw||/^(no disponible|por confirmar)$/i.test(raw))return 'Por confirmar con la librería';
+  if(/\bde \d{4}\b/i.test(raw))return raw;
   const normalized=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const months:Record<string,number>={ene:1,enero:1,feb:2,febrero:2,mar:3,marzo:3,abr:4,abril:4,may:5,mayo:5,jun:6,junio:6,jul:7,julio:7,ago:8,agosto:8,sep:9,sept:9,septiembre:9,oct:10,octubre:10,nov:11,noviembre:11,dic:12,diciembre:12};
   const monthNames='enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|sept|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic';
@@ -22,8 +25,7 @@ export function deliveryEstimate(value:string|undefined, baseDay=mexicoDate()):s
       const startYear=year-(firstMonth>endMonth?1:0),start=new Date(Date.UTC(startYear,firstMonth-1,Number(absolute[1]),12));
       if(start.getUTCMonth()!==firstMonth-1||start>end)break;
       const low=Math.max(0,Math.round((start.getTime()-today.getTime())/86400000)),high=Math.round((end.getTime()-today.getTime())/86400000);
-      const fmt=(date:Date)=>new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(date);
-      return `En ${low} a ${high} días · del ${fmt(start)} al ${fmt(end)}`;
+      return deliveryEstimate(`${low} a ${high} días`,baseDay);
     }
     return 'Fecha de llegada por confirmar con la librería';
   }
@@ -34,7 +36,7 @@ export function deliveryEstimate(value:string|undefined, baseDay=mexicoDate()):s
       const date=new Date(Date.UTC(year,month-1,Number(single[1]),12));
       if(date.getUTCMonth()!==month-1||date<today||date.getTime()-today.getTime()>180*86400000)continue;
       const days=Math.round((date.getTime()-today.getTime())/86400000);
-      return `En ${days} días · el ${new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(date)}`;
+      return deliveryEstimate(`${days} días`,baseDay);
     }
     return 'Fecha de llegada por confirmar con la librería';
   }
@@ -44,15 +46,16 @@ export function deliveryEstimate(value:string|undefined, baseDay=mexicoDate()):s
   if(low>high||high>730)return 'Plazo de llegada por confirmar con la librería';
   const base=new Date(`${baseDay}T12:00:00Z`);
   if(!Number.isFinite(base.getTime())||base.toISOString().slice(0,10)!==baseDay)return 'Fecha base por confirmar con la librería';
-  function add(amount:number){
+  function add(amount:number,extra:number){
     const date=new Date(base);
     if(/business|working|hab/.test(unit)){
-      for(let n=0;n<amount;){date.setUTCDate(date.getUTCDate()+1);if(![0,6].includes(date.getUTCDay()))n++;}
+      for(let n=0;n<amount+extra;){date.setUTCDate(date.getUTCDate()+1);if(![0,6].includes(date.getUTCDay()))n++;}
     }else if(/month|mes/.test(unit)){
       const day=date.getUTCDate();date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+amount);
       const last=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();date.setUTCDate(Math.min(day,last));
     }else date.setUTCDate(date.getUTCDate()+amount*(/week|semana/.test(unit)?7:1));
+    if(!/business|working|hab/.test(unit))date.setUTCDate(date.getUTCDate()+extra);
     return new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(date);
   }
-  return low===high?`El ${add(low)}`:`Del ${add(low)} al ${add(high)}`;
+  return `Del ${add(low,earliestExtra)} al ${add(high,latestExtra)}`;
 }

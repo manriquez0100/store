@@ -59,7 +59,7 @@ assert.ok(danteReview.includes('Total $289 MXN')&&danteReview.includes('por conf
 assert.equal(payment.paymentAmount({...mundo,priceIncludesShipping:true,delivery:'10 días hábiles'}),'$449');
 assert.equal(payment.paymentAmount({ ...book, source:'abebooks' }), null,'manual quotes never expose deposit instructions');
 assert.equal(payment.estimatedArrival({ ...book, delivery: 'No disponible' }), 'Por confirmar con la librería');
-assert.equal(payment.estimatedArrival({...book,deliveryBaseDate:'2026-12-10'}), 'Del 24 de diciembre de 2026 al 30 de diciembre de 2026');
+assert.equal(payment.estimatedArrival({...book,deliveryBaseDate:'2026-12-10'}), 'Del 28 de diciembre de 2026 al 4 de enero de 2027');
 const ticket = renderToStaticMarkup(createElement(OxxoTicket, { book, onClose() {} }));
 assert.ok(ticket.includes('El pájaro espino'));
 assert.match(ticket,/15 días naturales/);

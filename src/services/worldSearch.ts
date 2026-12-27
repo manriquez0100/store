@@ -63,6 +63,7 @@ export function searchTrackingLink(access:SearchAccess){const url=new URL('/mi-b
 export function readSearchAccess():SearchAccess|null{const params=new URLSearchParams(location.hash.slice(1)),requestId=params.get('id')||'',token=params.get('token')||'';return /^[a-f0-9-]{36}$/.test(requestId)&&/^[a-f0-9]{64}$/.test(token)?{requestId,token}:null;}
 const credentials=(access:SearchAccess)=>({requestId:access.requestId,token:access.token});
 
+export const cancelWorldSearch=(access:SearchAccess)=>post<WorldSearch>('/search/cancel',credentials(access)).then(row=>remember(access,row));
 export const subscribeWorldSearch=(access:SearchAccess,phone:string,consent:boolean)=>post<WorldSearch>('/search/contact',{...credentials(access),phone,consent}).then(row=>remember(access,row));
 export const subscribeWorldPush=(access:SearchAccess,pushToken:string)=>post<WorldSearch>('/search/push',{...credentials(access),pushToken,consent:true});
 

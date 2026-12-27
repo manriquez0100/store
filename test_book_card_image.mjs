@@ -30,7 +30,7 @@ const book = { id: 'a', title: 'Calígula', author: 'Maria Grazia Siliato', pric
 const image = await createBookCardImage(book);
 assert.equal(image.blob.type, 'image/png');
 assert.equal(image.missingCover, false);
-for (const text of ['Calígula', 'Maria Grazia Siliato', '$849.90', 'Una novela histórica.', 'Llegada estimada: Del 21 de diciembre de 2026 al 25 de diciembre de 2026']) assert.ok(texts.some(line => line.text === text), text);
+for (const text of ['Calígula', 'Maria Grazia Siliato', '$849.90', 'Una novela histórica.', 'Llegada estimada: Del 23 de diciembre de 2026 al 28 de diciembre de 2026']) assert.ok(texts.some(line => line.text === text), text);
 assert.ok(!texts.some(line => line.text.includes('4152') || line.text === 'AbeBooks'), 'book cards omit deposit details and provider labels');
 texts = [];
 await createBookCardImage({ ...book, priceIncludesShipping: false, description: 'Descripción no disponible.' });

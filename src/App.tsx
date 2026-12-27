@@ -664,7 +664,7 @@ function AbeBooksOffer({ book }: { book: Book }) {
     <details>
       <summary>Ubicación y detalles del envío</summary>
       <p>{book.sellerLocation || 'Ubicación por confirmar'}</p>
-      <p>{book.delivery}</p>
+      <p>{estimatedArrival(book)}</p>
       <p>{book.shippingNotes || 'Pendiente de confirmar con el vendedor.'}</p>
     </details>
   </section>;
