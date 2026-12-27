@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigateStore } from './services/bookRoutes';
 import { normalizeCatalogQuery } from './services/catalogSearchLink';
-import { queueWorldSearch, searchTrackingLink } from './services/worldSearch';
+import { submitQuote } from './services/searchOutbox';
+import { searchTrackingLink } from './services/worldSearch';
 import { WorldSearchList } from './WorldSearchList';
 
 export function WorldSearchPage({initialQuery}:{initialQuery:string}) {
@@ -24,7 +25,7 @@ export function WorldSearchPage({initialQuery}:{initialQuery:string}) {
     setBusy(true);
     setError('');
     try {
-      const access = await queueWorldSearch(title);
+      const access = await submitQuote(title);
       if (!live.current) return;
       const url = new URL(searchTrackingLink(access));
       navigateStore(url.pathname + url.hash);

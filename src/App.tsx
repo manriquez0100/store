@@ -35,7 +35,9 @@ import {WorldSearchStatus} from './WorldSearchStatus';
 import {WorldSearchPage} from './WorldSearchPage';
 import {bookSearchText,catalogMatcher} from './services/catalogSearch';
 import {galleryPhotos} from './services/galleryImages';
-import {queueWorldSearch,readSearchAccess,readSavedWorldSearch} from './services/worldSearch';
+import {LocalQuotes} from './LocalQuotes';
+import {clearCatalogIntent,holdCatalog,submitQuote} from './services/searchOutbox';
+import {readSearchAccess,readSavedWorldSearch} from './services/worldSearch';
 import type {QueuedSearch} from './services/worldSearch';
 import {HomeOffers} from './HomeOffers';
 import {RareBooks,RareBooksInvitation} from './RareBooks';
@@ -330,14 +332,24 @@ function App() {
       const intent=searchIntent.current;
       if(appliedQuery.trim()&&intent?.query===appliedQuery&&!intent.handled){
         intent.handled=true;
-        if(!result.backup && result.total===0)void startQueuedSearch(appliedQuery);
+        if(result.backup)holdCatalog(appliedQuery);
+        else if(result.total===0)void startQueuedSearch(appliedQuery);
+        else clearCatalogIntent(appliedQuery);
       } else if (!result.backup && appliedQuery && result.total===0) {
         // A shared URL never creates a request. Restore only this device's saved access.
         const saved = readSavedWorldSearch(appliedQuery);
         if (saved) setWorldRequest({...saved,query:appliedQuery});
       }
       if (result.page !== page) setPage(result.page);
-    }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
+    }).catch((cause: Error) => {
+      if(cancelled)return;
+      const intent=searchIntent.current;
+      if(appliedQuery.trim()&&intent?.query===appliedQuery&&!intent.handled){
+        intent.handled=true;
+        holdCatalog(appliedQuery);
+      }
+      setError(cause.message);
+    })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [page, appliedQuery, selectionVersion, refreshVersion, selectedId, catalogOrder, shelf, cartOpen, christmasPage, rarePage, privateSearch, activeRequest, worldPage,favoritesPage,catalogFilters,browseCreator,fullCatalog,favoriteIds]);
@@ -440,7 +452,7 @@ function App() {
     returnToRare.current = false;
     returnToPrivate.current=null;
     const searched=normalizeCatalogQuery(query);
-    if(searched){trackCatalogEvent({kind:'search',query:searched,origin:'catalog'});trackStoreAction('catalog_search',{query:searched});}
+    if(searched){holdCatalog(searched,true);trackCatalogEvent({kind:'search',query:searched,origin:'catalog'});trackStoreAction('catalog_search',{query:searched});}
     searchIntent.current={query:searched,handled:false};setWorldError('');
     applyCatalogSearch(query);
     setWorldRequest(null);
@@ -472,7 +484,7 @@ function App() {
   function openMercadoPago(selection:Book[]){trackStoreAction('checkout_open',{method:'mercadopago',count:selection.length});setMpBooks(selection);}
   async function startQueuedSearch(value:string){
     setWorldBusy(true);setWorldError('');
-    try{const row=await queueWorldSearch(value);if(currentQuery.current===value)setWorldRequest({...row,query:value});}
+    try{const row=await submitQuote(value);if(currentQuery.current===value)setWorldRequest({...row,query:value});}
     catch(cause){if(currentQuery.current===value)setWorldError((cause as Error).message);}
     finally{if(currentQuery.current===value)setWorldBusy(false);}
   }
@@ -495,7 +507,7 @@ function App() {
   const home = !worldPage && !privateSearch && !selectedId && !cartOpen && !christmasPage && !rarePage && !favoritesPage && !searching && !fullCatalog;
   const personalized=home?books.filter(book=>personalizedIds.includes(book.id)):[];
   const selection = useMemo(()=>homeShelves(home ? books.filter(book=>!personalizedIds.includes(book.id)) : []),[home,books,personalizedIds]);
-  const header=<StoreHeader home={home} worldSearch={worldPage} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onWorldSearch={()=>{navigateStore('/#busqueda-mundial');scrollTo({top:0,behavior:'instant'});}} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.reduce((n,book)=>n+(book.quantity||1),0)} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/>;
+  const header=<><StoreHeader home={home} worldSearch={worldPage} query={query} onChange={beginSearch} onSearch={submitSearch} onHome={goHome} onWorldSearch={()=>{navigateStore('/#busqueda-mundial');scrollTo({top:0,behavior:'instant'});}} onBack={selectedId||cartOpen?backToResults:undefined} cartCount={cart.reduce((n,book)=>n+(book.quantity||1),0)} onCart={openCart} onTracking={()=>setTrackingOpen(true)}/><LocalQuotes/></>;
   const pagination = !home && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={next=>{
     trackStoreAction('pagination',{count:next}); setPage(next); scrollToCatalog();
   }}/>;
@@ -517,7 +529,7 @@ function App() {
           <div role="status" className="catalog-backup">
             <strong>Estás viendo el catálogo de respaldo.</strong>{' '}
             {searching && !total
-              ? 'No hay coincidencias en esta copia. Aún no hemos iniciado una búsqueda mundial. Vuelve a buscar más tarde o escríbenos.'
+              ? 'No hay coincidencias en esta copia. La búsqueda mundial solo comenzará si el catálogo actualizado tampoco tiene coincidencias.'
               : 'El catálogo en vivo está temporalmente ocupado. Confirma precios y disponibilidad antes de comprar.'}
             {' '}{catalogHelp}
           </div>

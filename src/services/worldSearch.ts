@@ -33,15 +33,20 @@ async function post<T>(path:string,body:unknown,authenticated=false):Promise<T>{
   const url=await endpoint(),session=authenticated?await identity():null;
   const response=await fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.idToken}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(20000),cache:'no-store'});
   const result=await response.json().catch(()=>({}));
-  if(response.status===429)throw Object.assign(new Error("Demasiadas consultas. Espera unos minutos antes de actualizar."),{status:429});
-  if(!response.ok)throw new Error(result.detail||'No pudimos consultar la búsqueda. Tu solicitud guardada conserva su lugar.');return result;
+  if(response.status===429&&path!=='/search/requests')throw Object.assign(new Error("Demasiadas consultas. Espera unos minutos antes de actualizar."),{status:429});
+  if(!response.ok)throw Object.assign(new Error(result.detail||'No pudimos consultar la búsqueda. Tu solicitud guardada conserva su lugar.'),{
+    status:response.status,retryable:response.status>=500||result.retryable===true||
+      (response.status===429&&!/tus .*búsquedas|ventana de 24|consultas seguidas/i.test(result.detail||'')&&result.retryable!==false)
+  });
+  return result;
 }
-export function queueWorldSearch(query:string):Promise<QueuedSearch>{
+export function queueWorldSearch(query:string,localAttempt?:string):Promise<QueuedSearch>{
   query=query.trim().replace(/\s+/g,' ');const key=query.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   if(pending.has(key))return pending.get(key)!;
   const promise=(async()=>{
     const storageKey='world-search-attempt:'+key;let attemptId='';
     try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');if(saved&&Date.now()-saved.at<86400000)attemptId=saved.attemptId;}catch{/* An accepted request still returns a portable link. */}
+    if(localAttempt)attemptId=localAttempt;
     if(!/^[a-f0-9-]{36}$/.test(attemptId))attemptId=crypto.randomUUID();
     try{localStorage.setItem(storageKey,JSON.stringify({attemptId,at:Date.now()}));}catch{/* Storage is optional. */}
     try{
