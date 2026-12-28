@@ -611,7 +611,8 @@ function BookDetail({ book, onMercadoPago, onAdd, onBuy, checking, checkoutError
   return <>
     <section className="detail-layout source-frame" data-source={bookSource(book.source).id}>
       <div className="detail-cover"><BookGallery book={book} large /><p className="care-caption">{book.actualPhotoUrl?.startsWith('https://') ? <><strong>El libro que ves es el que recibes.</strong> Revisa la <a target="_blank" rel="noreferrer" href={book.actualPhotoUrl}>fotografía del ejemplar ↗</a></> : <><strong>Queremos que el libro que ves sea el que recibes.</strong> La portada puede ser de referencia; confirma edición y estado con nosotros antes de pagar.</>}</p>{!book.catalogBackup && <BookShareCard book={book} />}</div>
-      <article className="detail-copy">
+      <article className="detail-copy" data-ready={status.ready} data-stock={book.stock}
+        data-images={JSON.stringify(book.imageUrls || [])} data-delivery={book.delivery}>
         <p className="eyebrow">{book.category}</p>
         <h1>{book.title}</h1>
         <button type="button" className="detail-favorite" aria-pressed={favorite} onClick={()=>onFavorite(book.id)}>{favorite?'♥ Guardado en favoritos':'♡ Guardar en favoritos'}</button>

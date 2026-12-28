@@ -21,7 +21,8 @@ export function purchaseReadiness(book: Book): PurchaseReadiness {
     explanation: 'Ficha de respaldo. Confirma el precio, la disponibilidad y la fecha de llegada con la librería.',
   };
   const gandhi = bookSource(book.source).id === 'gandhi';
-  const estimate = deliveryEstimate(book.delivery, book.deliveryBaseDate);
+  const relative = book.source === 'manual' && /^\d+(?: a \d+)? (?:días hábiles|días naturales|semanas|meses)$/.test(book.delivery);
+  const estimate = relative ? `En ${book.delivery} desde el registro del pedido` : deliveryEstimate(book.delivery, book.deliveryBaseDate);
   const needsDate = !/^(?:Del |En \d|El \d)/i.test(estimate);
   const arrival = offersShippingCheck(book) && needsDate ? 'Por confirmar con la librería' : estimate;
   const shippingConfirmed = shippingIncludedInPrice(book.source, book.priceIncludesShipping);

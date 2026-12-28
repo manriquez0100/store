@@ -106,3 +106,7 @@ console.log('OXXO ticket checks passed: exact cents, deposit number, arrival and
 assert.equal(money.formatMoney(499), '$499');
 assert.equal(money.formatMoney(429), '$429');
 assert.equal(money.formatMoney(849.9), '$849.90', 'historical exact amounts are not disguised');
+
+const verifiedManual = {...book,source:'manual',delivery:'7 a 9 días naturales'};
+assert.equal(readiness.purchaseReadiness(verifiedManual).arrival,'En 7 a 9 días naturales desde el registro del pedido');
+assert.equal(readiness.purchaseReadiness({...verifiedManual,stock:0}).ready,false);
